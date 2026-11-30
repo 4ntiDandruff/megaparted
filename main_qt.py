@@ -133,7 +133,7 @@ class HalsaDriveDelegate(QStyledItemDelegate):
         icon_cy = rect.top() + rect.height() // 2
         plate_rect = QRectF(icon_cx - 17, icon_cy - 17, 34, 34)
         plate_path = QPainterPath()
-        plate_path.addRoundedRect(plate_rect, 10, 10)
+        plate_path.addRoundedRect(plate_rect, 7, 7)
         
         plate_color = QColor("#1e293b") if (is_usb and is_selected) else (QColor("#26272B") if is_selected else QColor("#1B1C20"))
         painter.fillPath(plate_path, plate_color)
@@ -197,7 +197,7 @@ class HalsaPartitionBar(QWidget):
 
         if not self.partitions:
             bg_path = QPainterPath()
-            bg_path.addRoundedRect(QRectF(0, bar_y, w, bar_h), 12, 12)
+            bg_path.addRoundedRect(QRectF(0, bar_y, w, bar_h), 10, 10)
             painter.fillPath(bg_path, QColor("#17181B"))
             painter.setPen(QColor("#A3A4AA"))
             painter.setFont(QFont("Ubuntu Sans", 10))
@@ -224,7 +224,7 @@ class HalsaPartitionBar(QWidget):
             base_col = QColor(get_fs_color(fs, is_unalloc))
 
             seg_path = QPainterPath()
-            seg_path.addRoundedRect(rect, 10, 10)
+            seg_path.addRoundedRect(rect, 7, 7)
 
             painter.save()
             painter.fillPath(seg_path, base_col)
@@ -296,6 +296,8 @@ class HalsaDialog(QDialog):
                 background-color: #17181B;
                 color: #F1F2F4;
                 font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
+                border: 1px solid #28292E;
+                border-radius: 16px;
             }
             QLabel {
                 color: #A3A4AA;
@@ -304,7 +306,7 @@ class HalsaDialog(QDialog):
             QLineEdit, QComboBox, QSpinBox {
                 background-color: #1F2024;
                 border: 1px solid #28292E;
-                border-radius: 10px;
+                border-radius: 8px;
                 padding: 9px 12px;
                 color: #F1F2F4;
                 font-size: 13px;
@@ -315,7 +317,7 @@ class HalsaDialog(QDialog):
             QPushButton {
                 background-color: #26272B;
                 border: 1px solid #28292E;
-                border-radius: 20px;
+                border-radius: 8px;
                 padding: 8px 18px;
                 color: #D2D3D7;
                 font-size: 13px;
@@ -328,6 +330,7 @@ class HalsaDialog(QDialog):
             QPushButton#primaryBtn {
                 background-color: #0284c7;
                 border: 1px solid #0369a1;
+                border-radius: 8px;
                 color: #222328;
                 font-weight: 700;
             }
@@ -546,7 +549,7 @@ class MainWindow(QMainWindow):
             QPushButton.halsaActionBtn {
                 background-color: #1F2024;
                 border: 1px solid #32343B;
-                border-radius: 12px;
+                border-radius: 9px;
                 padding: 10px 18px;
                 color: #F1F2F4;
                 font-size: 13px;
@@ -566,7 +569,7 @@ class MainWindow(QMainWindow):
             QPushButton#primaryAction {
                 background-color: #0284c7;
                 border: 1px solid #0369a1;
-                border-radius: 12px;
+                border-radius: 9px;
                 padding: 10px 20px;
                 color: #FFFFFF;
                 font-size: 13px;
@@ -584,7 +587,7 @@ class MainWindow(QMainWindow):
             QPushButton#dangerAction {
                 background-color: #2A1716;
                 border: 1px solid #482120;
-                border-radius: 12px;
+                border-radius: 9px;
                 padding: 10px 18px;
                 color: #F29A86;
                 font-size: 13px;
@@ -632,7 +635,7 @@ class MainWindow(QMainWindow):
         btn_refresh.setIcon(render_svg_icon("refresh", "#A3A4AA", 14))
         btn_refresh.setFixedSize(32, 32)
         btn_refresh.setToolTip("Pindai Ulang Drive")
-        btn_refresh.setStyleSheet("background: #17181B; border: 1px solid #28292E; border-radius: 16px;")
+        btn_refresh.setStyleSheet("background: #17181B; border: 1px solid #28292E; border-radius: 8px;")
         btn_refresh.clicked.connect(self.refresh_disks)
         
         brand_box.addWidget(lbl_app)
@@ -1077,8 +1080,43 @@ class MainWindow(QMainWindow):
         progress_dlg = QDialog(self)
         progress_dlg.setWindowTitle("Mengeksekusi Operasi Disk...")
         progress_dlg.setFixedSize(480, 260)
+        progress_dlg.setStyleSheet("""
+            QDialog {
+                background-color: #17181B;
+                border: 1px solid #28292E;
+                border-radius: 16px;
+                color: #F1F2F4;
+            }
+            QLabel {
+                color: #A3A4AA;
+                font-size: 13px;
+            }
+            QProgressBar {
+                background-color: #1F2024;
+                border: 1px solid #28292E;
+                border-radius: 8px;
+                text-align: center;
+                color: #F1F2F4;
+                height: 20px;
+            }
+            QProgressBar::chunk {
+                background-color: #0284c7;
+                border-radius: 5px;
+                margin: 2px;
+            }
+            QTextEdit {
+                background-color: #141518;
+                border: 1px solid #28292E;
+                border-radius: 8px;
+                color: #A3A4AA;
+                font-family: monospace;
+                font-size: 11px;
+                padding: 8px;
+            }
+        """)
         p_layout = QVBoxLayout(progress_dlg)
         p_layout.setContentsMargins(20, 20, 20, 20)
+        p_layout.setSpacing(12)
 
         p_lbl = QLabel("Sedang memproses antrean ke perangkat keras...", progress_dlg)
         p_layout.addWidget(p_lbl)
