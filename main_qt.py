@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 """
-MegaParted - Modern Linux Disk Utility (Apple / macOS HIG Fluid & Organic Craft)
+MegaParted - Modern Linux Disk Utility
+Direct visual port of Megapass Hälsa Design System (jam.megapass.web.id)
 100% Native Linux PyQt6 GUI - Zero Browser, Zero Webview, Zero HTTP Server
 
-Style Overhaul (Eliminating Rigidity / "Anti-Kaku"):
-- Organic Nested Architecture (Squircle Cards with concentric rounded corners)
-- Custom Rendered Sidebar Delegate:
-  * Floating card-like drive items with pill status badges
-  * High-res monochrome vector storage icons with soft circular backplates
-  * Fluid hover & selection state with soft tactile pill accent
-- Fluid Partition Bar (Apple Disk Utility Style):
-  * Segmented storage bar with rounded individual pills (10px height, 6px spacing)
-  * Proportional segment labeling with subtle dot legend
-- Native Fluid Action Bar:
-  * Pill buttons (rounded-full) with subtle hover physics
-  * High-contrast primary action pill (Terapkan Operasi)
-- Soft macOS-Style Key-Value Grid:
-  * Minimalist dividers, refined font weights, ample breathing room
+Design System Core Tokens (Ported from jam.megapass.web.id):
+- Colors:
+  * ground:   #0F1012 (OLED Soft Dark Background)
+  * frame:    #17181B (Sidebar / Inset Surface)
+  * card:     #1F2024 (Primary Card Surface)
+  * card-alt: #26272B (Hover / Interactive Surface)
+  * line:     #28292E (Subtle Inset Border 1px)
+  * line-2:   #383A42 (Hover Border 1px)
+  * lime:     #D6FF65 (Megapass Signature High-Visibility Accent)
+  * on-lime:  #222328 (High-Contrast Text on Lime)
+  * ink:      #F1F2F4 (Primary Text Crisp White)
+  * muted:    #A3A4AA (Secondary Metadata Muted Gray)
+  * bad:      #F29A86 (Danger / Warning Soft Coral Red)
+  * bad-bg:   #2A1716 (Danger Button Background)
+- Geometry:
+  * Cards: Inset 1px line, generous rounded corners (20px)
+  * Button Action Bar: Large, high-visibility tactile action bar (tinggi 46px, tombol menonjol)
+  * Layout: Single consolidated viewport, tidak tumpuk-tumpuk, breathing room lega
 """
 import sys
 import os
@@ -40,21 +45,21 @@ from PyQt6.QtWidgets import (
 
 import disk_engine
 
-# --- ICONS (MINIMALIST VECTOR SVG - LIGHT 1.5PX STROKE) ---
+# --- VECTOR SVG ICONS (STROKE 2.0PX BOLD & CRISP MEGAPASS STYLE) ---
 SVG_ICONS = {
-    "disk": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>''',
-    "usb": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="10" height="11" rx="2.5"/><path d="M9 10V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V10"/><circle cx="11" cy="6" r="0.75" fill="{color}"/><circle cx="13" cy="6" r="0.75" fill="{color}"/></svg>''',
-    "format": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>''',
-    "resize": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>''',
-    "plus": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>''',
-    "trash": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>''',
-    "tag": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>''',
-    "refresh": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>''',
-    "check": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>''',
-    "wipe": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>'''
+    "disk": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>''',
+    "usb": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="10" height="11" rx="2.5"/><path d="M9 10V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V10"/><circle cx="11" cy="6" r="0.75" fill="{color}"/><circle cx="13" cy="6" r="0.75" fill="{color}"/></svg>''',
+    "format": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>''',
+    "resize": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>''',
+    "plus": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>''',
+    "trash": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>''',
+    "tag": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>''',
+    "refresh": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>''',
+    "check": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>''',
+    "wipe": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>'''
 }
 
-def render_svg_icon(name: str, color: str = "#94a3b8", size: int = 18) -> QIcon:
+def render_svg_icon(name: str, color: str = "#A3A4AA", size: int = 18) -> QIcon:
     raw_svg = SVG_ICONS.get(name, SVG_ICONS["disk"]).format(color=color)
     renderer = QtSvg.QSvgRenderer(QByteArray(raw_svg.encode("utf-8")))
     pixmap = QPixmap(size, size)
@@ -65,7 +70,7 @@ def render_svg_icon(name: str, color: str = "#94a3b8", size: int = 18) -> QIcon:
     return QIcon(pixmap)
 
 
-# --- PALET WARNA ORGANIK APPLE-STYLE ---
+# --- PALET WARNA PARTISI (HALSA MEGAPASS STYLE) ---
 FS_COLORS = {
     "fat32": "#0284c7",       # Sky Blue 600
     "vfat": "#0284c7",
@@ -74,8 +79,8 @@ FS_COLORS = {
     "exfat": "#0d9488",       # Teal 600
     "btrfs": "#6366f1",       # Indigo 500
     "swap": "#d97706",        # Amber 600
-    "unallocated": "#27272a", # Zinc 800 (Free space)
-    "raw": "#3f3f46"          # Zinc 700
+    "unallocated": "#17181B", # Inset Frame (Free space)
+    "raw": "#26272B"          # Card-alt
 }
 
 def get_fs_color(fs_type: str, is_unallocated: bool = False) -> str:
@@ -84,11 +89,11 @@ def get_fs_color(fs_type: str, is_unallocated: bool = False) -> str:
     return FS_COLORS.get((fs_type or "").lower(), FS_COLORS["raw"])
 
 
-# --- CUSTOM DRIVE LIST ITEM DELEGATE (ORGANIC APPLE-LIKE SIDEBAR) ---
-class DriveItemDelegate(QStyledItemDelegate):
+# --- SIDEBAR DELEGATE (MEGAPASS HALSA STYLE) ---
+class HalsaDriveDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):
-        w = option.widget.width() - 16 if option.widget else 250
-        return QSize(w, 64)
+        w = option.widget.width() - 16 if option.widget else 260
+        return QSize(w, 68)
 
     def paint(self, painter, option, index):
         painter.save()
@@ -105,68 +110,69 @@ class DriveItemDelegate(QStyledItemDelegate):
         size = d.get("size_human", "")
         model = d.get("model") or "Physical Drive"
 
-        # Background Pill Card
+        # Background Card (.halsa-card)
         bg_path = QPainterPath()
-        bg_path.addRoundedRect(QRectF(rect), 10, 10)
+        bg_path.addRoundedRect(QRectF(rect), 14, 14)
 
         if is_selected:
-            painter.fillPath(bg_path, QColor("#1c1c22"))
-            painter.setPen(QPen(QColor("#38bdf8" if is_usb else "#52525b"), 1.25))
+            painter.fillPath(bg_path, QColor("#1F2024"))
+            painter.setPen(QPen(QColor("#D6FF65" if is_usb else "#3E4048"), 1.25))
             painter.drawPath(bg_path)
         elif is_hover:
-            painter.fillPath(bg_path, QColor("#151518"))
-            painter.setPen(QPen(QColor("#27272a"), 1))
+            painter.fillPath(bg_path, QColor("#17181B"))
+            painter.setPen(QPen(QColor("#383A42"), 1))
             painter.drawPath(bg_path)
         else:
-            painter.fillPath(bg_path, QColor("#0d0d10"))
-            painter.setPen(QPen(QColor("#18181b"), 1))
+            painter.fillPath(bg_path, QColor("#141518"))
+            painter.setPen(QPen(QColor("#222328"), 1))
             painter.drawPath(bg_path)
 
-        # Icon Circular Backplate
-        icon_cx = rect.left() + 26
+        # Icon Squircle Badge
+        icon_cx = rect.left() + 28
         icon_cy = rect.top() + rect.height() // 2
-        plate_rect = QRectF(icon_cx - 16, icon_cy - 16, 32, 32)
+        plate_rect = QRectF(icon_cx - 17, icon_cy - 17, 34, 34)
         plate_path = QPainterPath()
-        plate_path.addRoundedRect(plate_rect, 8, 8)
-        plate_color = QColor("#0369a1") if (is_usb and is_selected) else QColor("#1e1e24")
+        plate_path.addRoundedRect(plate_rect, 10, 10)
+        
+        plate_color = QColor("#D6FF65") if (is_usb and is_selected) else (QColor("#26272B") if is_selected else QColor("#1B1C20"))
         painter.fillPath(plate_path, plate_color)
 
-        # Icon Vector
-        icon_svg = render_svg_icon("usb" if is_usb else "disk", "#38bdf8" if is_usb else "#a1a1aa", 18)
+        icon_color = "#222328" if (is_usb and is_selected) else ("#D6FF65" if is_usb else "#A3A4AA")
+        icon_svg = render_svg_icon("usb" if is_usb else "disk", icon_color, 18)
         icon_svg.paint(painter, int(icon_cx - 9), int(icon_cy - 9), 18, 18)
 
-        # Text: Drive Name & Size
-        text_x = rect.left() + 52
-        f_title = QFont("Ubuntu Sans", 10, QFont.Weight.Medium)
+        # Text: Drive Node
+        text_x = rect.left() + 56
+        f_title = QFont("Ubuntu Sans", 10, QFont.Weight.Bold)
         painter.setFont(f_title)
-        painter.setPen(QColor("#ffffff" if is_selected else "#e4e4e7"))
-        painter.drawText(text_x, rect.top() + 22, f"{name}")
+        painter.setPen(QColor("#F1F2F4" if is_selected else "#D2D3D7"))
+        painter.drawText(text_x, rect.top() + 24, f"{name}")
 
-        # Size pill
-        f_size = QFont("Ubuntu Sans", 9)
+        # Text: Size Pill
+        f_size = QFont("Ubuntu Sans", 9, QFont.Weight.Medium)
         painter.setFont(f_size)
-        painter.setPen(QColor("#94a3b8" if is_selected else "#71717a"))
-        painter.drawText(text_x + 65, rect.top() + 22, f"•  {size}")
+        painter.setPen(QColor("#D6FF65" if (is_selected and is_usb) else "#A3A4AA"))
+        painter.drawText(text_x + 65, rect.top() + 24, f"•  {size}")
 
-        # Text: Model subtitle
+        # Text: Model Line
         f_sub = QFont("Ubuntu Sans", 9)
         painter.setFont(f_sub)
-        painter.setPen(QColor("#a1a1aa" if is_selected else "#52525b"))
-        elided_model = painter.fontMetrics().elidedText(model, Qt.TextElideMode.ElideRight, rect.width() - 65)
-        painter.drawText(text_x, rect.top() + 42, elided_model)
+        painter.setPen(QColor("#A3A4AA" if is_selected else "#6C6E76"))
+        elided_model = painter.fontMetrics().elidedText(model, Qt.TextElideMode.ElideRight, rect.width() - 72)
+        painter.drawText(text_x, rect.top() + 45, elided_model)
 
         painter.restore()
 
 
-# --- SEGMENTED FLUID PARTITION BAR (APPLE DISK UTILITY INSPIRED) ---
-class GnomePartitionBar(QWidget):
+# --- MEGAPASS SEGMENTED PARTITION BAR ---
+class HalsaPartitionBar(QWidget):
     partitionSelected = pyqtSignal(dict)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.partitions = []
         self.selected_partition = None
-        self.setMinimumHeight(64)
+        self.setMinimumHeight(84)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)
 
@@ -184,17 +190,16 @@ class GnomePartitionBar(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         w = self.width()
-        h = self.height()
-        gap = 4
-        bar_h = 32 # Ketebalan balok utama
+        bar_h = 36 # Tinggi balok partisi
         bar_y = 6
+        gap = 5
 
         if not self.partitions:
             bg_path = QPainterPath()
-            bg_path.addRoundedRect(QRectF(0, bar_y, w, bar_h), 6, 6)
-            painter.fillPath(bg_path, QColor("#18181b"))
-            painter.setPen(QColor("#71717a"))
-            painter.setFont(QFont("Ubuntu Sans", 9))
+            bg_path.addRoundedRect(QRectF(0, bar_y, w, bar_h), 12, 12)
+            painter.fillPath(bg_path, QColor("#17181B"))
+            painter.setPen(QColor("#A3A4AA"))
+            painter.setFont(QFont("Ubuntu Sans", 10))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Tidak ada data partisi pada drive ini")
             return
 
@@ -217,46 +222,43 @@ class GnomePartitionBar(QWidget):
             fs = p.get("fstype", "")
             base_col = QColor(get_fs_color(fs, is_unalloc))
 
-            # Segmented Squircle Block
             seg_path = QPainterPath()
-            seg_path.addRoundedRect(rect, 6, 6)
+            seg_path.addRoundedRect(rect, 10, 10)
 
             painter.save()
             painter.fillPath(seg_path, base_col)
 
-            # Pola Unallocated Space
+            # Pola arsir unallocated
             if is_unalloc:
-                hatch_pen = QPen(QColor("#3f3f46"), 1)
+                hatch_pen = QPen(QColor("#28292E"), 1.25)
                 painter.setPen(hatch_pen)
                 for step in range(-bar_h, int(p_w) + bar_h, 8):
                     painter.drawLine(int(current_x + step), bar_y, int(current_x + step + bar_h), bar_y + bar_h)
 
-            # Border Seleksi Halus
+            # Border seleksi Halsa (Lime Glow / White Contour)
             if is_sel:
-                painter.setPen(QPen(QColor("#ffffff"), 1.75))
+                painter.setPen(QPen(QColor("#D6FF65"), 2.0))
                 painter.drawPath(seg_path)
             else:
-                painter.setPen(QPen(QColor("#27272a"), 0.75))
+                painter.setPen(QPen(QColor("#28292E"), 1.0))
                 painter.drawPath(seg_path)
 
-            # Label di bawah bar
+            # Dot & Label Legend di bawah balok
             name_text = p.get("name", "Part")
             size_text = p.get("size_human", "")
             
-            f_lbl = QFont("Ubuntu Sans", 8, QFont.Weight.Medium if is_sel else QFont.Weight.Normal)
-            painter.setFont(f_lbl)
-            painter.setPen(QColor("#38bdf8" if is_sel else "#a1a1aa"))
-            
-            dot_color = base_col if not is_unalloc else QColor("#52525b")
+            dot_color = QColor("#D6FF65") if is_sel else (base_col if not is_unalloc else QColor("#A3A4AA"))
             painter.setBrush(dot_color)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(QPoint(int(current_x + 4), bar_y + bar_h + 14), 3, 3)
+            painter.drawEllipse(QPoint(int(current_x + 5), bar_y + bar_h + 16), 4, 4)
 
-            painter.setPen(QColor("#e4e4e7" if is_sel else "#71717a"))
-            label_w = max(p_w, 80)
-            painter.drawText(QRectF(current_x + 12, bar_y + bar_h + 6, label_w, 16),
+            f_lbl = QFont("Ubuntu Sans", 9, QFont.Weight.Bold if is_sel else QFont.Weight.Medium)
+            painter.setFont(f_lbl)
+            painter.setPen(QColor("#F1F2F4" if is_sel else "#A3A4AA"))
+            label_w = max(p_w, 110)
+            painter.drawText(QRectF(current_x + 15, bar_y + bar_h + 7, label_w, 18),
                              Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                             f"{name_text} ({size_text})")
+                             f"{name_text}  •  {size_text}")
 
             painter.restore()
             current_x += p_w + gap
@@ -264,7 +266,7 @@ class GnomePartitionBar(QWidget):
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.partitions:
             w = self.width()
-            gap = 4
+            gap = 5
             total_bytes = sum(max(p.get("size", 1), 1) for p in self.partitions)
             usable_w = w - (gap * (len(self.partitions) - 1))
             current_x = 0
@@ -284,66 +286,66 @@ class GnomePartitionBar(QWidget):
 
 
 # --- DIALOG-DIALOG OPERASI NATIVE (FORMAT, RESIZE, LABEL, CREATE) ---
-class ModernDialog(QDialog):
+class HalsaDialog(QDialog):
     def __init__(self, title: str, parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setStyleSheet("""
             QDialog {
-                background-color: #121215;
-                color: #fafafa;
+                background-color: #17181B;
+                color: #F1F2F4;
                 font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
             }
             QLabel {
-                color: #a1a1aa;
+                color: #A3A4AA;
                 font-size: 13px;
             }
             QLineEdit, QComboBox, QSpinBox {
-                background-color: #18181b;
-                border: 1px solid #27272a;
-                border-radius: 8px;
-                padding: 8px 12px;
-                color: #ffffff;
+                background-color: #1F2024;
+                border: 1px solid #28292E;
+                border-radius: 10px;
+                padding: 9px 12px;
+                color: #F1F2F4;
                 font-size: 13px;
             }
             QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-                border: 1px solid #38bdf8;
+                border: 1px solid #D6FF65;
             }
             QPushButton {
-                background-color: #18181b;
-                border: 1px solid #27272a;
-                border-radius: 8px;
-                padding: 8px 16px;
-                color: #e4e4e7;
+                background-color: #26272B;
+                border: 1px solid #28292E;
+                border-radius: 20px;
+                padding: 8px 18px;
+                color: #D2D3D7;
                 font-size: 13px;
-                font-weight: 500;
-            }
-            QPushButton:hover {
-                background-color: #27272a;
-                color: #ffffff;
-            }
-            QPushButton#primaryBtn {
-                background-color: #0284c7;
-                border: 1px solid #0369a1;
-                color: #ffffff;
                 font-weight: 600;
             }
+            QPushButton:hover {
+                background-color: #32343B;
+                color: #F1F2F4;
+            }
+            QPushButton#primaryBtn {
+                background-color: #D6FF65;
+                border: 1px solid #D6FF65;
+                color: #222328;
+                font-weight: 700;
+            }
             QPushButton#primaryBtn:hover {
-                background-color: #0369a1;
+                background-color: #E2FF8C;
             }
         """)
 
-class FormatDialog(ModernDialog):
+class FormatDialog(HalsaDialog):
     def __init__(self, part_data: dict, parent=None):
         super().__init__(f"Format Partition - {part_data['name']}", parent)
-        self.setFixedWidth(380)
+        self.setFixedWidth(400)
         self.part_data = part_data
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(16)
 
-        info_lbl = QLabel(f"Partisi Terpilih: <b style='color:#ffffff;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')})")
+        info_lbl = QLabel(f"Partisi Terpilih: <b style='color:#F1F2F4;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')})")
         layout.addWidget(info_lbl)
 
         layout.addWidget(QLabel("Partition Label:"))
@@ -373,10 +375,10 @@ class FormatDialog(ModernDialog):
             "fsType": self.fs_combo.currentText()
         }
 
-class CreatePartitionDialog(ModernDialog):
+class CreatePartitionDialog(HalsaDialog):
     def __init__(self, free_data: dict, parent=None):
         super().__init__("Buat Partisi Baru di Free Space", parent)
-        self.setFixedWidth(400)
+        self.setFixedWidth(420)
         self.free_data = free_data
         self.max_mb = int(free_data.get("size", 1048576) / (1024 * 1024))
 
@@ -384,7 +386,7 @@ class CreatePartitionDialog(ModernDialog):
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(16)
 
-        layout.addWidget(QLabel(f"Ruang Bebas Tersedia: <b style='color:#ffffff;'>{free_data.get('size_human', '')}</b>"))
+        layout.addWidget(QLabel(f"Ruang Bebas Tersedia: <b style='color:#F1F2F4;'>{free_data.get('size_human', '')}</b>"))
 
         layout.addWidget(QLabel("Ukuran Partisi Baru (MB):"))
         self.size_spin = QSpinBox(self)
@@ -420,10 +422,10 @@ class CreatePartitionDialog(ModernDialog):
             "label": self.label_edit.text().strip() or "PARTISI_BARU"
         }
 
-class ResizeDialog(ModernDialog):
+class ResizeDialog(HalsaDialog):
     def __init__(self, part_data: dict, parent=None):
         super().__init__(f"Resize Partition - {part_data['name']}", parent)
-        self.setFixedWidth(380)
+        self.setFixedWidth(400)
         self.part_data = part_data
         curr_mb = int(part_data.get("size", 1048576) / (1024 * 1024))
 
@@ -431,7 +433,7 @@ class ResizeDialog(ModernDialog):
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(16)
 
-        layout.addWidget(QLabel(f"Partisi: <b style='color:#ffffff;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')})"))
+        layout.addWidget(QLabel(f"Partisi: <b style='color:#F1F2F4;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')})"))
         layout.addWidget(QLabel("Kapasitas Baru (MB):"))
 
         self.size_spin = QSpinBox(self)
@@ -453,15 +455,15 @@ class ResizeDialog(ModernDialog):
     def get_size_mb(self):
         return self.size_spin.value()
 
-class ChangeLabelDialog(ModernDialog):
+class ChangeLabelDialog(HalsaDialog):
     def __init__(self, part_data: dict, parent=None):
         super().__init__(f"Ganti Label - {part_data['name']}", parent)
-        self.setFixedWidth(360)
+        self.setFixedWidth(380)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(16)
 
-        layout.addWidget(QLabel(f"Partisi: <b style='color:#ffffff;'>/dev/{part_data['name']}</b> ({part_data.get('fstype', '').upper()})"))
+        layout.addWidget(QLabel(f"Partisi: <b style='color:#F1F2F4;'>/dev/{part_data['name']}</b> ({part_data.get('fstype', '').upper()})"))
         layout.addWidget(QLabel("Label Baru:"))
         self.label_edit = QLineEdit(self)
         self.label_edit.setText(part_data.get("label") or "")
@@ -482,13 +484,13 @@ class ChangeLabelDialog(ModernDialog):
         return self.label_edit.text().strip()
 
 
-# --- APLIKASI UTAMA (ORGANIC APPLE-INSPIRED CRAFT) ---
+# --- APLIKASI UTAMA (MEGAPASS HALSA WORKBENCH CLOCK INSPIRED) ---
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("MegaParted")
-        self.resize(1120, 720)
-        self.setMinimumSize(960, 620)
+        self.setWindowTitle("MegaParted — Zero-Bloat Partition Assistant")
+        self.resize(1140, 740)
+        self.setMinimumSize(980, 640)
 
         self.disks = []
         self.selected_disk = None
@@ -502,82 +504,84 @@ class MainWindow(QMainWindow):
     def setup_ui_theme(self):
         self.setStyleSheet("""
             QMainWindow {
-                background-color: #000000;
+                background-color: #0F1012;
                 font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
             }
             QWidget {
-                color: #fafafa;
+                color: #F1F2F4;
                 font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
             }
-            /* SIDEBAR DRIVE LIST */
+            /* SIDEBAR DRIVE LIST (FRAME BG) */
             QListWidget#driveList {
-                background-color: #000000;
+                background-color: #0F1012;
                 border: none;
-                border-right: 1px solid #18181b;
+                border-right: 1px solid #1D1E22;
                 outline: none;
-                padding: 6px;
+                padding: 8px 6px;
             }
-            /* SQUIRCLE CARDS (DOUBLE-BEZEL ARCHITECTURE) */
-            QFrame.bentoCard {
-                background-color: #09090b;
-                border: 1px solid #1c1c20;
+            /* HALSA CARD SURFACES */
+            QFrame.halsaCard {
+                background-color: #17181B;
+                border: 1px solid #28292E;
+                border-radius: 18px;
+            }
+            /* TACTILE PROMINENT ACTION BUTTONS (HIGH VISIBILITY) */
+            QPushButton.halsaActionBtn {
+                background-color: #1F2024;
+                border: 1px solid #32343B;
                 border-radius: 12px;
-            }
-            /* ACTION PILL BUTTONS */
-            QPushButton.toolBtn {
-                background-color: #121215;
-                border: 1px solid #202024;
-                border-radius: 16px;
-                padding: 7px 16px;
-                color: #d4d4d8;
-                font-size: 13px;
-                font-weight: 500;
-            }
-            QPushButton.toolBtn:hover {
-                background-color: #1c1c22;
-                border-color: #38bdf8;
-                color: #ffffff;
-            }
-            QPushButton.toolBtn:disabled {
-                background-color: #09090b;
-                border-color: #18181b;
-                color: #3f3f46;
-            }
-            QPushButton#primaryAction {
-                background-color: #0284c7;
-                border: 1px solid #0369a1;
-                border-radius: 16px;
-                padding: 8px 18px;
-                color: #ffffff;
+                padding: 10px 18px;
+                color: #F1F2F4;
                 font-size: 13px;
                 font-weight: 600;
             }
+            QPushButton.halsaActionBtn:hover {
+                background-color: #2A2B31;
+                border-color: #D6FF65;
+                color: #FFFFFF;
+            }
+            QPushButton.halsaActionBtn:disabled {
+                background-color: #151618;
+                border-color: #222327;
+                color: #4C4E56;
+            }
+            /* PRIMARY LIME PILL (SIGNATURE MEGAPASS) */
+            QPushButton#primaryAction {
+                background-color: #D6FF65;
+                border: 1px solid #D6FF65;
+                border-radius: 12px;
+                padding: 10px 20px;
+                color: #222328;
+                font-size: 13px;
+                font-weight: 700;
+            }
             QPushButton#primaryAction:hover {
-                background-color: #0369a1;
+                background-color: #E2FF8C;
             }
             QPushButton#primaryAction:disabled {
-                background-color: #121215;
-                border-color: #1c1c20;
-                color: #52525b;
+                background-color: #1F2024;
+                border-color: #28292E;
+                color: #555760;
             }
+            /* DANGER RED PILL */
             QPushButton#dangerAction {
-                background-color: #1c1214;
-                border: 1px solid #361719;
-                border-radius: 16px;
-                padding: 7px 16px;
-                color: #f87171;
+                background-color: #2A1716;
+                border: 1px solid #482120;
+                border-radius: 12px;
+                padding: 10px 18px;
+                color: #F29A86;
                 font-size: 13px;
-                font-weight: 500;
+                font-weight: 600;
             }
             QPushButton#dangerAction:hover {
-                background-color: #451a1c;
-                border-color: #ef4444;
-                color: #ffffff;
+                background-color: #3C1E1D;
+                border-color: #F29A86;
+                color: #FFFFFF;
             }
             QPushButton#dangerAction:disabled {
-                background-color: #09090b;
-                border-color: #18181b;
-                color: #3f3f46;
+                background-color: #141518;
+                border-color: #1D1E22;
+                color: #555760;
             }
         """)
 
@@ -592,59 +596,61 @@ class MainWindow(QMainWindow):
         splitter.setHandleWidth(1)
 
         # ==========================================
-        # 1. SIDEBAR KIRI (ORGANIC DRIVES LIST)
+        # 1. SIDEBAR KIRI (MEGAPASS FRAME)
         # ==========================================
         sidebar = QWidget(splitter)
         sidebar.setMinimumWidth(280)
-        sidebar.setMaximumWidth(340)
-        sidebar.setStyleSheet("background-color: #000000;")
+        sidebar.setMaximumWidth(330)
+        sidebar.setStyleSheet("background-color: #0F1012;")
         sb_layout = QVBoxLayout(sidebar)
         sb_layout.setContentsMargins(14, 16, 14, 16)
-        sb_layout.setSpacing(10)
+        sb_layout.setSpacing(12)
 
-        # Brand Header
+        # App Brand Header
         brand_box = QHBoxLayout()
         lbl_app = QLabel("<b>MegaParted</b>", sidebar)
-        lbl_app.setStyleSheet("font-size: 16px; color: #ffffff; letter-spacing: 0.3px;")
+        lbl_app.setStyleSheet("font-size: 16px; color: #F1F2F4; font-weight: 800; letter-spacing: 0.5px;")
+        
         btn_refresh = QPushButton(sidebar)
-        btn_refresh.setIcon(render_svg_icon("refresh", "#a1a1aa", 14))
-        btn_refresh.setFixedSize(28, 28)
+        btn_refresh.setIcon(render_svg_icon("refresh", "#A3A4AA", 14))
+        btn_refresh.setFixedSize(32, 32)
         btn_refresh.setToolTip("Pindai Ulang Drive")
-        btn_refresh.setStyleSheet("background: #09090b; border: 1px solid #1c1c20; border-radius: 14px;")
+        btn_refresh.setStyleSheet("background: #17181B; border: 1px solid #28292E; border-radius: 16px;")
         btn_refresh.clicked.connect(self.refresh_disks)
+        
         brand_box.addWidget(lbl_app)
         brand_box.addStretch()
         brand_box.addWidget(btn_refresh)
         sb_layout.addLayout(brand_box)
 
-        # Section Header
-        lbl_drives_title = QLabel("PHYSICAL DRIVES", sidebar)
-        lbl_drives_title.setStyleSheet("font-size: 11px; font-weight: 600; color: #52525b; letter-spacing: 0.8px; margin-top: 4px;")
+        # Eyebrow Section
+        lbl_drives_title = QLabel("PHYSICAL STORAGE", sidebar)
+        lbl_drives_title.setStyleSheet("font-size: 11px; font-weight: 700; color: #6C6E76; letter-spacing: 1px;")
         sb_layout.addWidget(lbl_drives_title)
 
         # Drive List dengan Custom Delegate
         self.drive_list = QListWidget(sidebar)
         self.drive_list.setObjectName("driveList")
         self.drive_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.drive_delegate = DriveItemDelegate(self.drive_list)
+        self.drive_delegate = HalsaDriveDelegate(self.drive_list)
         self.drive_list.setItemDelegate(self.drive_delegate)
         self.drive_list.itemClicked.connect(self.on_drive_item_clicked)
         sb_layout.addWidget(self.drive_list)
 
-        # Pending Queue Box (Bottom Island)
+        # Pending Queue Box (Island)
         self.queue_card = QFrame(sidebar)
-        self.queue_card.setStyleSheet("background-color: #09090b; border: 1px solid #1c1c20; border-radius: 12px; padding: 10px;")
+        self.queue_card.setStyleSheet("background-color: #17181B; border: 1px solid #28292E; border-radius: 16px; padding: 12px;")
         q_layout = QVBoxLayout(self.queue_card)
-        q_layout.setContentsMargins(8, 8, 8, 8)
+        q_layout.setContentsMargins(6, 6, 6, 6)
         q_layout.setSpacing(8)
 
         self.lbl_queue_status = QLabel("0 Operasi Menunggu", self.queue_card)
-        self.lbl_queue_status.setStyleSheet("color: #71717a; font-size: 12px; font-weight: 500;")
+        self.lbl_queue_status.setStyleSheet("color: #A3A4AA; font-size: 12px; font-weight: 600;")
         q_layout.addWidget(self.lbl_queue_status)
 
         self.btn_apply = QPushButton("Terapkan Operasi", self.queue_card)
         self.btn_apply.setObjectName("primaryAction")
-        self.btn_apply.setIcon(render_svg_icon("check", "#ffffff", 14))
+        self.btn_apply.setIcon(render_svg_icon("check", "#222328", 15))
         self.btn_apply.setEnabled(False)
         self.btn_apply.clicked.connect(self.on_apply_operations)
         q_layout.addWidget(self.btn_apply)
@@ -653,20 +659,20 @@ class MainWindow(QMainWindow):
         splitter.addWidget(sidebar)
 
         # ==========================================
-        # 2. MAIN WORKSPACE (KANAN - SINGLE DRIVE FOCUS)
+        # 2. MAIN WORKSPACE (KANAN - HALSA SINGLE-CARD CLEAN FLOW)
         # ==========================================
         right_container = QWidget(splitter)
-        right_container.setStyleSheet("background-color: #000000;")
+        right_container.setStyleSheet("background-color: #0F1012;")
         right_layout = QVBoxLayout(right_container)
         right_layout.setContentsMargins(28, 20, 28, 20)
         right_layout.setSpacing(16)
 
         # --- A. DRIVE HEADER CARD ---
         self.card_drive_header = QFrame(right_container)
-        self.card_drive_header.setProperty("class", "bentoCard")
+        self.card_drive_header.setProperty("class", "halsaCard")
         dh_layout = QHBoxLayout(self.card_drive_header)
-        dh_layout.setContentsMargins(20, 18, 20, 18)
-        dh_layout.setSpacing(16)
+        dh_layout.setContentsMargins(22, 18, 22, 18)
+        dh_layout.setSpacing(18)
 
         self.lbl_drive_icon = QLabel(self.card_drive_header)
         self.lbl_drive_icon.setFixedSize(44, 44)
@@ -675,9 +681,9 @@ class MainWindow(QMainWindow):
         drive_info_v = QVBoxLayout()
         drive_info_v.setSpacing(4)
         self.lbl_drive_name = QLabel("Memuat Drive...", self.card_drive_header)
-        self.lbl_drive_name.setStyleSheet("font-size: 18px; font-weight: 600; color: #ffffff;")
+        self.lbl_drive_name.setStyleSheet("font-size: 19px; font-weight: 700; color: #F1F2F4;")
         self.lbl_drive_meta = QLabel("-", self.card_drive_header)
-        self.lbl_drive_meta.setStyleSheet("font-size: 13px; color: #71717a;")
+        self.lbl_drive_meta.setStyleSheet("font-size: 13px; color: #A3A4AA; font-family: monospace;")
         drive_info_v.addWidget(self.lbl_drive_name)
         drive_info_v.addWidget(self.lbl_drive_meta)
         dh_layout.addLayout(drive_info_v)
@@ -686,119 +692,119 @@ class MainWindow(QMainWindow):
 
         self.btn_wipe_disk = QPushButton("Wipe Drive", self.card_drive_header)
         self.btn_wipe_disk.setObjectName("dangerAction")
-        self.btn_wipe_disk.setIcon(render_svg_icon("wipe", "#f87171", 14))
+        self.btn_wipe_disk.setIcon(render_svg_icon("wipe", "#F29A86", 14))
         self.btn_wipe_disk.clicked.connect(self.on_wipe_disk_clicked)
         dh_layout.addWidget(self.btn_wipe_disk)
 
         right_layout.addWidget(self.card_drive_header)
 
-        # --- B. PARTITION VISUAL BAR ---
-        bar_container = QFrame(right_container)
-        bar_container.setProperty("class", "bentoCard")
-        bar_v = QVBoxLayout(bar_container)
-        bar_v.setContentsMargins(20, 18, 20, 18)
-        bar_v.setSpacing(14)
+        # --- B. CONSOLIDATED PARTITION & ACTIONS CARD (SATU KARTU UTAMA TIDAK TUMPUK) ---
+        self.card_main_workspace = QFrame(right_container)
+        self.card_main_workspace.setProperty("class", "halsaCard")
+        ws_layout = QVBoxLayout(self.card_main_workspace)
+        ws_layout.setContentsMargins(24, 22, 24, 22)
+        ws_layout.setSpacing(18)
 
-        bar_header_h = QHBoxLayout()
-        lbl_volume_title = QLabel("VOLUMES & PARTITIONS", bar_container)
-        lbl_volume_title.setStyleSheet("font-size: 11px; font-weight: 600; color: #52525b; letter-spacing: 0.8px;")
-        bar_header_h.addWidget(lbl_volume_title)
-        bar_header_h.addStretch()
-        self.lbl_part_count = QLabel("0 Partisi", bar_container)
-        self.lbl_part_count.setStyleSheet("font-size: 12px; color: #71717a;")
-        bar_header_h.addWidget(self.lbl_part_count)
-        bar_v.addLayout(bar_header_h)
+        # 1. Section Eyebrow Header
+        sec_header = QHBoxLayout()
+        lbl_v_title = QLabel("VOLUMES & PARTITIONS", self.card_main_workspace)
+        lbl_v_title.setStyleSheet("font-size: 11px; font-weight: 700; color: #6C6E76; letter-spacing: 1px;")
+        sec_header.addWidget(lbl_v_title)
+        sec_header.addStretch()
+        self.lbl_part_count = QLabel("0 Partisi", self.card_main_workspace)
+        self.lbl_part_count.setStyleSheet("font-size: 12px; color: #A3A4AA; font-weight: 600;")
+        sec_header.addWidget(self.lbl_part_count)
+        ws_layout.addLayout(sec_header)
 
-        # Native Fluid Partition Bar Widget
-        self.part_bar = GnomePartitionBar(bar_container)
+        # 2. Halsa Segmented Visual Partition Bar
+        self.part_bar = HalsaPartitionBar(self.card_main_workspace)
         self.part_bar.partitionSelected.connect(self.on_partition_selected)
-        bar_v.addWidget(self.part_bar)
+        ws_layout.addWidget(self.part_bar)
 
-        # --- C. TACTILE ACTION PILL TOOLBAR ---
+        # 3. Dedicated High-Visibility Action Bar (Jelas & Menonjol)
         act_box = QHBoxLayout()
-        act_box.setSpacing(8)
+        act_box.setSpacing(10)
 
-        self.btn_format = QPushButton("Format", bar_container)
-        self.btn_format.setProperty("class", "toolBtn")
-        self.btn_format.setIcon(render_svg_icon("format", "#a1a1aa", 14))
+        self.btn_format = QPushButton("  Format Partisi", self.card_main_workspace)
+        self.btn_format.setProperty("class", "halsaActionBtn")
+        self.btn_format.setIcon(render_svg_icon("format", "#D2D3D7", 16))
         self.btn_format.clicked.connect(self.on_format_clicked)
         act_box.addWidget(self.btn_format)
 
-        self.btn_create = QPushButton("Partisi Baru", bar_container)
-        self.btn_create.setProperty("class", "toolBtn")
-        self.btn_create.setIcon(render_svg_icon("plus", "#a1a1aa", 14))
+        self.btn_create = QPushButton("  Partisi Baru", self.card_main_workspace)
+        self.btn_create.setProperty("class", "halsaActionBtn")
+        self.btn_create.setIcon(render_svg_icon("plus", "#D2D3D7", 16))
         self.btn_create.clicked.connect(self.on_create_clicked)
         act_box.addWidget(self.btn_create)
 
-        self.btn_resize = QPushButton("Resize", bar_container)
-        self.btn_resize.setProperty("class", "toolBtn")
-        self.btn_resize.setIcon(render_svg_icon("resize", "#a1a1aa", 14))
+        self.btn_resize = QPushButton("  Resize", self.card_main_workspace)
+        self.btn_resize.setProperty("class", "halsaActionBtn")
+        self.btn_resize.setIcon(render_svg_icon("resize", "#D2D3D7", 16))
         self.btn_resize.clicked.connect(self.on_resize_clicked)
         act_box.addWidget(self.btn_resize)
 
-        self.btn_label = QPushButton("Ganti Label", bar_container)
-        self.btn_label.setProperty("class", "toolBtn")
-        self.btn_label.setIcon(render_svg_icon("tag", "#a1a1aa", 14))
+        self.btn_label = QPushButton("  Ganti Label", self.card_main_workspace)
+        self.btn_label.setProperty("class", "halsaActionBtn")
+        self.btn_label.setIcon(render_svg_icon("tag", "#D2D3D7", 16))
         self.btn_label.clicked.connect(self.on_label_clicked)
         act_box.addWidget(self.btn_label)
 
-        self.btn_delete = QPushButton("Hapus", bar_container)
+        self.btn_delete = QPushButton("  Hapus", self.card_main_workspace)
         self.btn_delete.setObjectName("dangerAction")
-        self.btn_delete.setIcon(render_svg_icon("trash", "#f87171", 14))
+        self.btn_delete.setIcon(render_svg_icon("trash", "#F29A86", 16))
         self.btn_delete.clicked.connect(self.on_delete_clicked)
         act_box.addWidget(self.btn_delete)
 
         act_box.addStretch()
-        bar_v.addLayout(act_box)
-        right_layout.addWidget(bar_container)
+        ws_layout.addLayout(act_box)
 
-        # --- D. PARTITION DETAILS METRIC CARD (APPLE HIG STYLE) ---
-        self.card_details = QFrame(right_container)
-        self.card_details.setProperty("class", "bentoCard")
-        det_layout = QVBoxLayout(self.card_details)
-        det_layout.setContentsMargins(20, 18, 20, 18)
-        det_layout.setSpacing(14)
+        # Subtle Inset Divider
+        divider = QFrame(self.card_main_workspace)
+        divider.setFrameShape(QFrame.Shape.HLine)
+        divider.setStyleSheet("background-color: #28292E; max-height: 1px; border: none; margin: 4px 0;")
+        ws_layout.addWidget(divider)
 
-        lbl_det_title = QLabel("PARTITION PROPERTIES", self.card_details)
-        lbl_det_title.setStyleSheet("font-size: 11px; font-weight: 600; color: #52525b; letter-spacing: 0.8px;")
-        det_layout.addWidget(lbl_det_title)
+        # 4. Partition Properties Table (Inset Grid Bersih)
+        lbl_p_title = QLabel("PARTITION PROPERTIES", self.card_main_workspace)
+        lbl_p_title.setStyleSheet("font-size: 11px; font-weight: 700; color: #6C6E76; letter-spacing: 1px;")
+        ws_layout.addWidget(lbl_p_title)
 
         grid_details = QGridLayout()
         grid_details.setHorizontalSpacing(36)
         grid_details.setVerticalSpacing(12)
-        grid_details.setContentsMargins(4, 4, 4, 4)
+        grid_details.setContentsMargins(0, 4, 0, 4)
 
-        lbl_k1 = QLabel("Partition Device:", self.card_details)
-        lbl_k1.setStyleSheet("color: #71717a; font-size: 13px;")
-        self.val_part_name = QLabel("-", self.card_details)
-        self.val_part_name.setStyleSheet("font-size: 13px; font-weight: 500; color: #ffffff;")
+        lbl_k1 = QLabel("Partition Device:", self.card_main_workspace)
+        lbl_k1.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
+        self.val_part_name = QLabel("-", self.card_main_workspace)
+        self.val_part_name.setStyleSheet("font-size: 13px; font-weight: 600; color: #F1F2F4; font-family: monospace;")
 
-        lbl_k2 = QLabel("File System:", self.card_details)
-        lbl_k2.setStyleSheet("color: #71717a; font-size: 13px;")
-        self.val_part_fs = QLabel("-", self.card_details)
-        self.val_part_fs.setStyleSheet("font-size: 13px; font-weight: 500; color: #38bdf8;")
+        lbl_k2 = QLabel("File System:", self.card_main_workspace)
+        lbl_k2.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
+        self.val_part_fs = QLabel("-", self.card_main_workspace)
+        self.val_part_fs.setStyleSheet("font-size: 13px; font-weight: 700; color: #D6FF65;")
 
-        lbl_k3 = QLabel("Capacity:", self.card_details)
-        lbl_k3.setStyleSheet("color: #71717a; font-size: 13px;")
-        self.val_part_size = QLabel("-", self.card_details)
-        self.val_part_size.setStyleSheet("font-size: 13px; font-weight: 500; color: #ffffff;")
+        lbl_k3 = QLabel("Capacity:", self.card_main_workspace)
+        lbl_k3.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
+        self.val_part_size = QLabel("-", self.card_main_workspace)
+        self.val_part_size.setStyleSheet("font-size: 13px; font-weight: 600; color: #F1F2F4;")
 
-        lbl_k4 = QLabel("Volume Label:", self.card_details)
-        lbl_k4.setStyleSheet("color: #71717a; font-size: 13px;")
-        self.val_part_label = QLabel("-", self.card_details)
-        self.val_part_label.setStyleSheet("font-size: 13px; font-weight: 500; color: #ffffff;")
+        lbl_k4 = QLabel("Volume Label:", self.card_main_workspace)
+        lbl_k4.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
+        self.val_part_label = QLabel("-", self.card_main_workspace)
+        self.val_part_label.setStyleSheet("font-size: 13px; font-weight: 600; color: #F1F2F4;")
 
-        lbl_k5 = QLabel("Mount Point:", self.card_details)
-        lbl_k5.setStyleSheet("color: #71717a; font-size: 13px;")
-        self.val_part_mount = QLabel("-", self.card_details)
-        self.val_part_mount.setStyleSheet("font-size: 13px; font-weight: 500; color: #ffffff;")
+        lbl_k5 = QLabel("Mount Point:", self.card_main_workspace)
+        lbl_k5.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
+        self.val_part_mount = QLabel("-", self.card_main_workspace)
+        self.val_part_mount.setStyleSheet("font-size: 13px; font-weight: 600; color: #F1F2F4; font-family: monospace;")
 
-        lbl_k6 = QLabel("Protection Status:", self.card_details)
-        lbl_k6.setStyleSheet("color: #71717a; font-size: 13px;")
-        self.val_part_status = QLabel("-", self.card_details)
-        self.val_part_status.setStyleSheet("font-size: 13px; font-weight: 500;")
+        lbl_k6 = QLabel("Protection Status:", self.card_main_workspace)
+        lbl_k6.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
+        self.val_part_status = QLabel("-", self.card_main_workspace)
+        self.val_part_status.setStyleSheet("font-size: 13px; font-weight: 600;")
 
-        # Kolom Kiri
+        # Grid Insertion
         grid_details.addWidget(lbl_k1, 0, 0)
         grid_details.addWidget(self.val_part_name, 0, 1)
         grid_details.addWidget(lbl_k2, 1, 0)
@@ -806,7 +812,6 @@ class MainWindow(QMainWindow):
         grid_details.addWidget(lbl_k3, 2, 0)
         grid_details.addWidget(self.val_part_size, 2, 1)
 
-        # Kolom Kanan
         grid_details.addWidget(lbl_k4, 0, 2)
         grid_details.addWidget(self.val_part_label, 0, 3)
         grid_details.addWidget(lbl_k5, 1, 2)
@@ -816,12 +821,12 @@ class MainWindow(QMainWindow):
         grid_details.setColumnStretch(1, 1)
         grid_details.setColumnStretch(3, 1)
 
-        det_layout.addLayout(grid_details)
-        right_layout.addWidget(self.card_details)
+        ws_layout.addLayout(grid_details)
+        right_layout.addWidget(self.card_main_workspace)
 
         right_layout.addStretch()
         splitter.addWidget(right_container)
-        splitter.setSizes([300, 820])
+        splitter.setSizes([300, 840])
 
         main_layout.addWidget(splitter)
 
@@ -866,11 +871,12 @@ class MainWindow(QMainWindow):
         pttype = (disk_data.get("pttype") or "Unknown").upper()
 
         # Update Header Card
-        self.lbl_drive_icon.setPixmap(render_svg_icon("usb" if is_usb else "disk", "#38bdf8" if is_usb else "#a1a1aa", 36).pixmap(36, 36))
+        icon_color = "#D6FF65" if is_usb else "#A3A4AA"
+        self.lbl_drive_icon.setPixmap(render_svg_icon("usb" if is_usb else "disk", icon_color, 38).pixmap(38, 38))
         self.lbl_drive_name.setText(f"{model} ({size})")
         
-        type_badge = "Removable USB" if is_usb else ("Protected System OS" if is_sys else "Internal Drive")
-        self.lbl_drive_meta.setText(f"/dev/{name}   •   {pttype} Partition Scheme   •   {type_badge}")
+        type_badge = "Removable USB Storage" if is_usb else ("Protected System OS" if is_sys else "Internal Physical Drive")
+        self.lbl_drive_meta.setText(f"/dev/{name}  •  {pttype} Partition Table  •  {type_badge}")
 
         # Proteksi Wipe Disk
         self.btn_wipe_disk.setEnabled(not is_sys)
@@ -878,7 +884,7 @@ class MainWindow(QMainWindow):
         # Update Layout Balok Partisi
         layout_parts = disk_data.get("layout", []) or disk_data.get("partitions", [])
         self.part_bar.set_layout(layout_parts)
-        self.lbl_part_count.setText(f"{len(layout_parts)} Sektor / Partisi")
+        self.lbl_part_count.setText(f"{len(layout_parts)} Sektor Fisik")
 
         if layout_parts:
             self.select_partition(layout_parts[0])
@@ -917,13 +923,13 @@ class MainWindow(QMainWindow):
         self.val_part_mount.setText(f"{mounts}")
 
         if is_sys:
-            self.val_part_status.setText("<span style='color:#f87171;'>🔒 Terkunci (Sistem Linux)</span>")
+            self.val_part_status.setText("<span style='color:#F29A86; font-weight:700;'>🔒 Dilindungi (Sistem Linux)</span>")
             self.set_actions_state(format=False, create=False, resize=False, label=False, delete=False)
         elif is_unalloc:
-            self.val_part_status.setText("<span style='color:#38bdf8;'>Ruang Kosong Tersedia</span>")
+            self.val_part_status.setText("<span style='color:#D6FF65; font-weight:700;'>Ruang Kosong Siap Dibuat</span>")
             self.set_actions_state(format=False, create=True, resize=False, label=False, delete=False)
         else:
-            self.val_part_status.setText("<span style='color:#4ade80;'>Siap Dikelola</span>")
+            self.val_part_status.setText("<span style='color:#7FD19F; font-weight:700;'>Siap Dikelola</span>")
             self.set_actions_state(format=True, create=False, resize=True, label=True, delete=True)
 
     def set_actions_state(self, format=False, create=False, resize=False, label=False, delete=False):
