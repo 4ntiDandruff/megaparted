@@ -935,7 +935,7 @@ class MainWindow(QMainWindow):
         
         # 1. Tabel Atas
         self.tree = QTreeWidget(v_splitter)
-        self.tree.setHeaderLabels(["Drive", "File System", "Capacity", "Label", "Type", "Status / Mount"])
+        self.tree.setHeaderLabels(["Drive", "Partition Table", "Capacity", "Partitions", "Type", "Status"])
         self.tree.setColumnWidth(0, 250)
         self.tree.setColumnWidth(1, 130)
         self.tree.setColumnWidth(2, 110)
@@ -991,7 +991,8 @@ class MainWindow(QMainWindow):
             disk_item.setIcon(0, render_svg_icon("usb" if d.get("is_usb") else "disk", "#94a3b8", 16))
             disk_item.setText(1, f"{(d.get('pttype') or '-').upper()} Table")
             disk_item.setText(2, d.get("size_human", ""))
-            disk_item.setText(3, "-")
+            parts_count = len(d.get("partitions", []))
+            disk_item.setText(3, f"{parts_count} Partisi" if parts_count > 0 else "Kosong")
             
             if d.get("is_usb"):
                 disk_item.setText(4, "[USB Storage]")
@@ -1006,21 +1007,6 @@ class MainWindow(QMainWindow):
             disk_item.setText(5, "Locked" if d.get("is_system") else "Ready")
             disk_item.setData(0, Qt.ItemDataRole.UserRole, ("disk", d))
             self.tree_items_map[d['name']] = disk_item
-
-            layout_parts = d.get("layout", []) or d.get("partitions", [])
-            for p in layout_parts:
-                part_item = QTreeWidgetItem(disk_item)
-                part_item.setText(0, f"  └─ {p['name']}")
-                part_item.setText(1, (p.get("fstype") or ("Free Space" if p.get("is_unallocated") else "raw")).upper())
-                part_item.setText(2, p.get("size_human", ""))
-                part_item.setText(3, p.get("label") or "-")
-                part_item.setText(4, "Free Space" if p.get("is_unallocated") else "Primary")
-                mounts = ", ".join(p.get("mountpoints") or [])
-                part_item.setText(5, mounts if mounts else "-")
-                part_item.setData(0, Qt.ItemDataRole.UserRole, ("part", d, p))
-                self.tree_items_map[f"{d['name']}_{p['name']}"] = part_item
-                
-        self.tree.expandAll()
 
     def populate_graph(self):
         while self.graph_layout.count():
@@ -1071,9 +1057,9 @@ class MainWindow(QMainWindow):
                 self.btn_side_label.setEnabled(True)
                 self.btn_side_delete.setEnabled(not is_sys)
                 
-            p_item = self.tree_items_map.get(f"{disk_data['name']}_{part_data['name']}")
-            if p_item:
-                self.tree.setCurrentItem(p_item)
+            d_item = self.tree_items_map.get(disk_data['name'])
+            if d_item:
+                self.tree.setCurrentItem(d_item)
         else:
             self.lbl_selected_part.setText("Pilih partisi pada disk")
             self.btn_side_resize.setEnabled(False)
