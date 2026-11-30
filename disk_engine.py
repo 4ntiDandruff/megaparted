@@ -3,6 +3,7 @@ MegaParted Hardware Disk Engine
 Menggunakan lsblk, parted, wipefs, mkfs, dd, fatlabel, e2label, ntfslabel
 Dijalankan langsung oleh backend native PyQt6 tanpa HTTP overhead.
 """
+__version__ = "0.1.0"
 import json
 import re
 import subprocess

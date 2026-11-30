@@ -23,6 +23,7 @@ Design System Core Tokens (Ported from jam.megapass.web.id):
   * Button Action Bar: Large, high-visibility tactile action bar (tinggi 46px, tombol menonjol)
   * Layout: Single consolidated viewport, tidak tumpuk-tumpuk, breathing room lega
 """
+__version__ = "0.1.0"
 import sys
 import os
 
@@ -504,7 +505,7 @@ class ChangeLabelDialog(HalsaDialog):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("MegaParted — Zero-Bloat Partition Assistant")
+        self.setWindowTitle(f"MegaParted v{__version__} — Zero-Bloat Partition Assistant")
         self.resize(1140, 740)
         self.setMinimumSize(980, 640)
 
