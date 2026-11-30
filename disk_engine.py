@@ -4,10 +4,8 @@ Menggunakan lsblk, parted, wipefs, mkfs, dd, fatlabel, e2label, ntfslabel
 Dijalankan langsung oleh backend native PyQt6 tanpa HTTP overhead.
 """
 import json
-import os
 import re
 import subprocess
-from pathlib import Path
 
 def format_bytes(b: int) -> str:
     kb = 1024.0

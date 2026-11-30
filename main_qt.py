@@ -21,14 +21,14 @@ if not os.environ.get("XDG_RUNTIME_DIR"):
 if not os.environ.get("QT_QPA_PLATFORM"):
     os.environ["QT_QPA_PLATFORM"] = "wayland;xcb"
 
-from PyQt6 import QtWidgets, QtCore, QtGui, QtSvg
-from PyQt6.QtCore import Qt, pyqtSignal, QPoint, QRect, QSize, QByteArray
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QPixmap, QIcon
+from PyQt6 import QtGui, QtSvg
+from PyQt6.QtCore import Qt, pyqtSignal, QRect, QSize, QByteArray
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap, QIcon
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QSplitter, QListWidget, QListWidgetItem, QLabel, QPushButton,
+    QGridLayout, QSplitter, QListWidget, QListWidgetItem, QLabel, QPushButton,
     QDialog, QLineEdit, QComboBox, QSpinBox, QMessageBox,
-    QProgressBar, QTextEdit, QScrollArea, QFrame, QSizePolicy
+    QProgressBar, QTextEdit, QFrame, QSizePolicy
 )
 
 import disk_engine
@@ -713,7 +713,6 @@ class MainWindow(QMainWindow):
         lbl_det_title.setStyleSheet("font-size: 11px; font-weight: 600; color: #64748b; letter-spacing: 0.8px;")
         det_layout.addWidget(lbl_det_title)
 
-        from PyQt6.QtWidgets import QGridLayout
         grid_details = QGridLayout()
         grid_details.setHorizontalSpacing(32)
         grid_details.setVerticalSpacing(10)
