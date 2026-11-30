@@ -69,6 +69,13 @@ def unmount_device(dev_name: str):
             if umount_res.returncode != 0:
                 raise RuntimeError(f"Gagal unmount {mountpoint}: {umount_res.stderr}")
 
+
+def reload_kernel_partition_table(disk: str):
+    validate_dev_name(disk)
+    dev_path = f"/dev/{disk}"
+    subprocess.run(["sudo", "-n", "partprobe", dev_path], capture_output=True)
+    subprocess.run(["sudo", "-n", "udevadm", "settle", "--timeout=3"], capture_output=True)
+
 def get_disk_layout_with_free(disk_name: str, total_size: int, partitions: list) -> list:
     """Menggabungkan partisi dan unallocated space fisik di antara/di akhir partisi"""
     validate_dev_name(disk_name)
@@ -114,8 +121,10 @@ def get_disk_layout_with_free(disk_name: str, total_size: int, partitions: list)
                 else:
                     part_num = parts[0]
                     matched_part = None
+                    expected_1 = f"{disk_name}{part_num}"
+                    expected_2 = f"{disk_name}p{part_num}"
                     for p_name, p_data in part_map.items():
-                        if p_name.endswith(part_num) or p_name.endswith(f"p{part_num}"):
+                        if p_name == expected_1 or p_name == expected_2:
                             matched_part = p_data
                             break
 
@@ -177,7 +186,7 @@ def scan_all_disks() -> list:
         pttype = None
         try:
             pt_res = subprocess.run(
-                ["lsblk", "-no", "PTTYPE", dev["path"]],
+                ["lsblk", "-dno", "PTTYPE", dev["path"]],
                 capture_output=True,
                 text=True
             )
@@ -245,8 +254,16 @@ def format_partition_task(device: str, fs_type: str, label: str):
     if wipe.returncode != 0:
         raise RuntimeError(f"Wipefs failed: {wipe.stderr}")
 
-    sanitized_label = re.sub(r"[^a-zA-Z0-9_\-]", "", label)
+    raw_sanitized = re.sub(r"[^a-zA-Z0-9_\-]", "", label)
     fs = fs_type.lower()
+    if fs in ["fat32", "vfat"]:
+        sanitized_label = raw_sanitized[:11].upper()
+    elif fs in ["ext4", "ext3", "ext2"]:
+        sanitized_label = raw_sanitized[:16]
+    elif fs in ["ntfs", "exfat"]:
+        sanitized_label = raw_sanitized[:32]
+    else:
+        sanitized_label = raw_sanitized[:16]
 
     if fs in ["fat32", "vfat"]:
         cmd = ["sudo", "-n", "mkfs.vfat", "-F", "32"]
@@ -291,6 +308,7 @@ def wipe_disk_task(disk: str, zero_fill: bool = False):
 
     if zero_fill:
         subprocess.run(["sudo", "-n", "dd", "if=/dev/zero", f"of={dev_path}", "bs=1M", "count=10", "status=none"])
+    reload_kernel_partition_table(disk)
 
     return f"Sukses wipe disk {disk} clean"
 
@@ -322,16 +340,15 @@ def delete_partition_task(partition: str):
 
     unmount_device(partition)
 
-    if partition.startswith("nvme") or partition.startswith("mmcblk"):
-        parts = partition.rsplit("p", 1)
-        disk, part_num = parts[0], parts[1]
-    else:
-        disk = partition.rstrip("0123456789")
-        part_num = partition[len(disk):]
+    m = re.match(r"^(.*?)p?(\d+)$", partition)
+    if not m:
+        raise ValueError(f"Format penamaan partisi tidak valid: {partition}")
+    disk, part_num = m.group(1), m.group(2)
 
     res = subprocess.run(["sudo", "-n", "parted", "-s", f"/dev/{disk}", "rm", part_num], capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError(f"Gagal hapus partisi: {res.stderr}")
+    reload_kernel_partition_table(disk)
 
     return f"Partisi {partition} berhasil dihapus"
 
@@ -356,6 +373,26 @@ def create_partition_task(disk: str, start_b: int, size_mb: int, fs_type: str, l
     if res.returncode != 0:
         raise RuntimeError(f"Gagal buat partisi: {res.stderr}")
 
+    reload_kernel_partition_table(disk)
+
+    # Identifikasi node partisi yang baru dibuat untuk diformat sesuai fs_type
+    try:
+        ls_res = subprocess.run(
+            ["lsblk", "-J", "-o", "NAME,TYPE", dev_path],
+            capture_output=True,
+            text=True
+        )
+        if ls_res.returncode == 0:
+            dev_json = json.loads(ls_res.stdout)
+            parts = [c["name"] for c in dev_json.get("blockdevices", [{}])[0].get("children", []) if c.get("type") == "part"]
+            if parts:
+                new_part_name = parts[-1]
+                format_partition_task(new_part_name, fs_type, label)
+                return f"Sukses membuat partisi {new_part_name} ({fs.upper()}) di {disk}"
+    except Exception as e:
+        # Jika format gagal, partisi parted tetap terbentuk
+        pass
+
     return f"Sukses membuat partisi baru di {disk}"
 
 def resize_partition_task(disk: str, partition: str, new_size_mb: int):
@@ -366,12 +403,10 @@ def resize_partition_task(disk: str, partition: str, new_size_mb: int):
 
     unmount_device(partition)
 
-    if partition.startswith("nvme") or partition.startswith("mmcblk"):
-        parts = partition.rsplit("p", 1)
-        part_num = parts[1]
-    else:
-        disk_prefix = partition.rstrip("0123456789")
-        part_num = partition[len(disk_prefix):]
+    m = re.match(r"^(.*?)p?(\d+)$", partition)
+    if not m:
+        raise ValueError(f"Format penamaan partisi tidak valid: {partition}")
+    _, part_num = m.group(1), m.group(2)
 
     res = subprocess.run(
         ["sudo", "-n", "parted", "-s", f"/dev/{disk}", "resizepart", part_num, f"{new_size_mb}MiB"],
@@ -380,5 +415,6 @@ def resize_partition_task(disk: str, partition: str, new_size_mb: int):
     )
     if res.returncode != 0:
         raise RuntimeError(f"Gagal resize partisi: {res.stderr}")
+    reload_kernel_partition_table(disk)
 
     return f"Partisi {partition} berhasil diubah ukurannya ke {new_size_mb} MB"

@@ -370,9 +370,17 @@ class FormatDialog(HalsaDialog):
         layout.addLayout(btn_box)
 
     def get_data(self):
+        fs = self.fs_combo.currentText()
+        lbl = self.label_edit.text().strip() or "PARTISI"
+        if fs in ["fat32", "vfat"]:
+            lbl = lbl[:11].upper()
+        elif fs in ["ext4", "ext3", "ext2"]:
+            lbl = lbl[:16]
+        else:
+            lbl = lbl[:32]
         return {
-            "label": self.label_edit.text().strip() or "PARTISI",
-            "fsType": self.fs_combo.currentText()
+            "label": lbl,
+            "fsType": fs
         }
 
 class CreatePartitionDialog(HalsaDialog):
@@ -416,10 +424,18 @@ class CreatePartitionDialog(HalsaDialog):
         layout.addLayout(btn_box)
 
     def get_data(self):
+        fs = self.fs_combo.currentText()
+        lbl = self.label_edit.text().strip() or "PARTISI_BARU"
+        if fs in ["fat32", "vfat"]:
+            lbl = lbl[:11].upper()
+        elif fs in ["ext4", "ext3", "ext2"]:
+            lbl = lbl[:16]
+        else:
+            lbl = lbl[:32]
         return {
             "sizeMb": self.size_spin.value(),
-            "fsType": self.fs_combo.currentText(),
-            "label": self.label_edit.text().strip() or "PARTISI_BARU"
+            "fsType": fs,
+            "label": lbl
         }
 
 class ResizeDialog(HalsaDialog):
