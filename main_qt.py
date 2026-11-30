@@ -347,7 +347,7 @@ class FormatDialog(ModernDialog):
         form_layout = QVBoxLayout()
         form_layout.setSpacing(6)
         
-        form_layout.addWidget(QLabel("Partition Label (Nama Volume):"))
+        form_layout.addWidget(QLabel("Partition Label:"))
         self.label_edit = QLineEdit(self)
         self.label_edit.setText(part_data.get("label") or "FLASHDISK")
         form_layout.addWidget(self.label_edit)
@@ -935,7 +935,7 @@ class MainWindow(QMainWindow):
         
         # 1. Tabel Atas
         self.tree = QTreeWidget(v_splitter)
-        self.tree.setHeaderLabels(["Volume / Drive", "File System", "Capacity", "Label", "Type", "Status / Mount"])
+        self.tree.setHeaderLabels(["Drive", "File System", "Capacity", "Label", "Type", "Status / Mount"])
         self.tree.setColumnWidth(0, 250)
         self.tree.setColumnWidth(1, 130)
         self.tree.setColumnWidth(2, 110)
@@ -1272,7 +1272,7 @@ class MainWindow(QMainWindow):
             "startB": part_data.get("start_b", 0),
             "sizeMb": max_mb,
             "fsType": "fat32",
-            "label": "VOLUME_BARU"
+            "label": "PARTISI_BARU"
         })
         self.update_pending_ui()
 
