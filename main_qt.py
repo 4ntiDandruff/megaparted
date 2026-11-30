@@ -191,7 +191,7 @@ class GnomePartitionBar(QWidget):
 
         if not self.partitions:
             bg_path = QPainterPath()
-            bg_path.addRoundedRect(QRectF(0, bar_y, w, bar_h), 8, 8)
+            bg_path.addRoundedRect(QRectF(0, bar_y, w, bar_h), 6, 6)
             painter.fillPath(bg_path, QColor("#18181b"))
             painter.setPen(QColor("#71717a"))
             painter.setFont(QFont("Ubuntu Sans", 9))
