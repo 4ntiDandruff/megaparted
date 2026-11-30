@@ -116,7 +116,7 @@ class HalsaDriveDelegate(QStyledItemDelegate):
 
         if is_selected:
             painter.fillPath(bg_path, QColor("#1F2024"))
-            painter.setPen(QPen(QColor("#D6FF65" if is_usb else "#3E4048"), 1.25))
+            painter.setPen(QPen(QColor("#38bdf8" if is_usb else "#52525b"), 1.25))
             painter.drawPath(bg_path)
         elif is_hover:
             painter.fillPath(bg_path, QColor("#17181B"))
@@ -134,10 +134,10 @@ class HalsaDriveDelegate(QStyledItemDelegate):
         plate_path = QPainterPath()
         plate_path.addRoundedRect(plate_rect, 10, 10)
         
-        plate_color = QColor("#D6FF65") if (is_usb and is_selected) else (QColor("#26272B") if is_selected else QColor("#1B1C20"))
+        plate_color = QColor("#1e293b") if (is_usb and is_selected) else (QColor("#26272B") if is_selected else QColor("#1B1C20"))
         painter.fillPath(plate_path, plate_color)
 
-        icon_color = "#222328" if (is_usb and is_selected) else ("#D6FF65" if is_usb else "#A3A4AA")
+        icon_color = "#38bdf8" if is_usb else "#A3A4AA"
         icon_svg = render_svg_icon("usb" if is_usb else "disk", icon_color, 18)
         icon_svg.paint(painter, int(icon_cx - 9), int(icon_cy - 9), 18, 18)
 
@@ -151,7 +151,7 @@ class HalsaDriveDelegate(QStyledItemDelegate):
         # Text: Size Pill
         f_size = QFont("Ubuntu Sans", 9, QFont.Weight.Medium)
         painter.setFont(f_size)
-        painter.setPen(QColor("#D6FF65" if (is_selected and is_usb) else "#A3A4AA"))
+        painter.setPen(QColor("#38bdf8" if (is_selected and is_usb) else "#A3A4AA"))
         painter.drawText(text_x + 65, rect.top() + 24, f"•  {size}")
 
         # Text: Model Line
@@ -237,7 +237,7 @@ class HalsaPartitionBar(QWidget):
 
             # Border seleksi Halsa (Lime Glow / White Contour)
             if is_sel:
-                painter.setPen(QPen(QColor("#D6FF65"), 2.0))
+                painter.setPen(QPen(QColor("#38bdf8"), 1.5))
                 painter.drawPath(seg_path)
             else:
                 painter.setPen(QPen(QColor("#28292E"), 1.0))
@@ -247,7 +247,7 @@ class HalsaPartitionBar(QWidget):
             name_text = p.get("name", "Part")
             size_text = p.get("size_human", "")
             
-            dot_color = QColor("#D6FF65") if is_sel else (base_col if not is_unalloc else QColor("#A3A4AA"))
+            dot_color = QColor("#38bdf8") if is_sel else (base_col if not is_unalloc else QColor("#A3A4AA"))
             painter.setBrush(dot_color)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(QPoint(int(current_x + 5), bar_y + bar_h + 16), 4, 4)
@@ -309,7 +309,7 @@ class HalsaDialog(QDialog):
                 font-size: 13px;
             }
             QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-                border: 1px solid #D6FF65;
+                border: 1px solid #0284c7;
             }
             QPushButton {
                 background-color: #26272B;
@@ -325,13 +325,13 @@ class HalsaDialog(QDialog):
                 color: #F1F2F4;
             }
             QPushButton#primaryBtn {
-                background-color: #D6FF65;
-                border: 1px solid #D6FF65;
+                background-color: #0284c7;
+                border: 1px solid #0369a1;
                 color: #222328;
                 font-weight: 700;
             }
             QPushButton#primaryBtn:hover {
-                background-color: #E2FF8C;
+                background-color: #0369a1;
             }
         """)
 
@@ -537,7 +537,7 @@ class MainWindow(QMainWindow):
             }
             QPushButton.halsaActionBtn:hover {
                 background-color: #2A2B31;
-                border-color: #D6FF65;
+                border-color: #52525b;
                 color: #FFFFFF;
             }
             QPushButton.halsaActionBtn:disabled {
@@ -547,16 +547,16 @@ class MainWindow(QMainWindow):
             }
             /* PRIMARY LIME PILL (SIGNATURE MEGAPASS) */
             QPushButton#primaryAction {
-                background-color: #D6FF65;
-                border: 1px solid #D6FF65;
+                background-color: #0284c7;
+                border: 1px solid #0369a1;
                 border-radius: 12px;
                 padding: 10px 20px;
-                color: #222328;
+                color: #FFFFFF;
                 font-size: 13px;
-                font-weight: 700;
+                font-weight: 600;
             }
             QPushButton#primaryAction:hover {
-                background-color: #E2FF8C;
+                background-color: #0369a1;
             }
             QPushButton#primaryAction:disabled {
                 background-color: #1F2024;
@@ -650,7 +650,7 @@ class MainWindow(QMainWindow):
 
         self.btn_apply = QPushButton("Terapkan Operasi", self.queue_card)
         self.btn_apply.setObjectName("primaryAction")
-        self.btn_apply.setIcon(render_svg_icon("check", "#222328", 15))
+        self.btn_apply.setIcon(render_svg_icon("check", "#FFFFFF", 15))
         self.btn_apply.setEnabled(False)
         self.btn_apply.clicked.connect(self.on_apply_operations)
         q_layout.addWidget(self.btn_apply)
@@ -782,7 +782,7 @@ class MainWindow(QMainWindow):
         lbl_k2 = QLabel("File System:", self.card_main_workspace)
         lbl_k2.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
         self.val_part_fs = QLabel("-", self.card_main_workspace)
-        self.val_part_fs.setStyleSheet("font-size: 13px; font-weight: 700; color: #D6FF65;")
+        self.val_part_fs.setStyleSheet("font-size: 13px; font-weight: 700; color: #38bdf8;")
 
         lbl_k3 = QLabel("Capacity:", self.card_main_workspace)
         lbl_k3.setStyleSheet("color: #6C6E76; font-size: 13px; font-weight: 500;")
@@ -871,7 +871,7 @@ class MainWindow(QMainWindow):
         pttype = (disk_data.get("pttype") or "Unknown").upper()
 
         # Update Header Card
-        icon_color = "#D6FF65" if is_usb else "#A3A4AA"
+        icon_color = "#38bdf8" if is_usb else "#A3A4AA"
         self.lbl_drive_icon.setPixmap(render_svg_icon("usb" if is_usb else "disk", icon_color, 38).pixmap(38, 38))
         self.lbl_drive_name.setText(f"{model} ({size})")
         
@@ -926,7 +926,7 @@ class MainWindow(QMainWindow):
             self.val_part_status.setText("<span style='color:#F29A86; font-weight:700;'>🔒 Dilindungi (Sistem Linux)</span>")
             self.set_actions_state(format=False, create=False, resize=False, label=False, delete=False)
         elif is_unalloc:
-            self.val_part_status.setText("<span style='color:#D6FF65; font-weight:700;'>Ruang Kosong Siap Dibuat</span>")
+            self.val_part_status.setText("<span style='color:#38bdf8; font-weight:700;'>Ruang Kosong Siap Dibuat</span>")
             self.set_actions_state(format=False, create=True, resize=False, label=False, delete=False)
         else:
             self.val_part_status.setText("<span style='color:#7FD19F; font-weight:700;'>Siap Dikelola</span>")
