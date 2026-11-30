@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """
-MegaParted - Modern Desktop Partition Assistant (PyQt6 2026 Sleek UI)
-100% Native Linux Qt6 GUI - Zero Browser, Zero Webview, Zero HTTP Server
-Design Philosophy:
-- Modern Horizontal Toolbar (Sleek 36px controls, text beside icon)
-- Clean Bento Sidebar (No retro groupboxes, clean section headers)
-- Flat Matte 2D Partitions (Concentric rounded corners, seamless spacing)
-- Typography: IBM Plex Sans / Ubuntu Sans with crisp hierarchy
+MegaParted - Modern Linux Disk Utility (GNOME Disks / Apple Disk Utility Philosophy)
+100% Native Linux PyQt6 GUI - Zero Browser, Zero Webview, Zero HTTP Server
+
+Architecture & Design:
+- Left Sidebar: Clean list of physical drives (Internal & External USB) with storage badges and health/status
+- Right Main Panel (Single-Drive Focus):
+  1. Header Card: Drive model, bus type, serial/vendor, physical path (/dev/sdX), total capacity & partition scheme
+  2. Visual Partition Bar: Large, interactive 2D flat matte partition blocks with proportional sizing and clear labels
+  3. Action Toolbar: Direct tactile action buttons below partition bar (Format, Resize, New Partition, Change Label, Delete, Wipe Disk)
+  4. Partition Details Card: In-depth metrics of the active partition (Device node, Mount point, File system, UUID, Used/Free)
+  5. Pending Operations Bar (Bottom Queue): Non-destructive stage queue with one-click "Apply Changes" fail-safe execution
 """
 import sys
 import os
@@ -20,1299 +24,1046 @@ if not os.environ.get("QT_QPA_PLATFORM"):
 
 from PyQt6 import QtWidgets, QtCore, QtGui, QtSvg
 from PyQt6.QtCore import Qt, pyqtSignal, QPoint, QRect, QSize, QByteArray
-from PyQt6.QtGui import QAction, QColor, QFont, QPainter, QPen, QBrush, QPixmap, QIcon
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QPixmap, QIcon
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
-    QSplitter, QTreeWidget, QTreeWidgetItem, QLabel, QPushButton,
-    QDialog, QLineEdit, QComboBox, QSpinBox, QSlider, QMessageBox,
-    QProgressBar, QTextEdit, QScrollArea, QMenu, QFrame, QHeaderView
+    QSplitter, QListWidget, QListWidgetItem, QLabel, QPushButton,
+    QDialog, QLineEdit, QComboBox, QSpinBox, QMessageBox,
+    QProgressBar, QTextEdit, QScrollArea, QFrame, QSizePolicy
 )
 
 import disk_engine
 
-# --- SET IKON VEKTOR SVG MONOKROM ELEGAN & MINIMALIS (PROFESIONAL AOMEI) ---
+# --- ICONS (CLEAN MONOCHROME VECTOR SVG) ---
 SVG_ICONS = {
-    "apply": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>""",
-    "discard": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>""",
-    "format": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="12" y1="12" x2="12" y2="20"/><circle cx="7" cy="8" r="1" fill="{color}"/></svg>""",
-    "resize": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>""",
-    "label": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>""",
-    "delete": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>""",
-    "wipe": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>""",
-    "refresh": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>""",
-    "create": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>""",
-    "disk": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="12" cy="12" r="4"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>""",
-    "usb": """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="8" width="10" height="13" rx="2"/><rect x="9" y="3" width="6" height="5"/><line x1="11" y1="5" x2="11" y2="5.01"/><line x1="13" y1="5" x2="13" y2="5.01"/></svg>"""
+    "disk": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>''',
+    "usb": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="10" width="10" height="11" rx="2"/><path d="M9 10V4h6v6"/><line x1="11" y1="6" x2="11" y2="7"/><line x1="13" y1="6" x2="13" y2="7"/></svg>''',
+    "format": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>''',
+    "resize": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>''',
+    "plus": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>''',
+    "trash": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>''',
+    "tag": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>''',
+    "refresh": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>''',
+    "check": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>''',
+    "wipe": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>''',
+    "info": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>''',
+    "lock": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>''',
+    "unlock": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>'''
 }
 
-def render_svg_icon(slug, color="#94a3b8", size=18):
-    template = SVG_ICONS.get(slug, SVG_ICONS["disk"])
-    svg_code = template.format(color=color)
-    renderer = QtSvg.QSvgRenderer(QByteArray(svg_code.encode("utf-8")))
-    pix = QPixmap(size, size)
-    pix.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pix)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-    renderer.render(p)
-    p.end()
-    return QIcon(pix)
+def render_svg_icon(name: str, color: str = "#94a3b8", size: int = 18) -> QIcon:
+    raw_svg = SVG_ICONS.get(name, SVG_ICONS["info"]).format(color=color)
+    renderer = QtSvg.QSvgRenderer(QByteArray(raw_svg.encode("utf-8")))
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    renderer.render(painter)
+    painter.end()
+    return QIcon(pixmap)
 
 
-# --- PALET WARNA FLAT MODERN 2D (PURE MATTE, NO 3D GLOSS) ---
-COLOR_FLAT_FAT32 = QColor("#14532d")       # Forest Green
-COLOR_FLAT_NTFS = QColor("#1e3a8a")        # Deep Blue
-COLOR_FLAT_EXT4 = QColor("#4c1d95")        # Violet
-COLOR_FLAT_EXFAT = QColor("#78350f")       # Amber Brown
-COLOR_FLAT_DEFAULT = QColor("#334155")     # Slate Gray
-COLOR_FLAT_UNALLOC = QColor("#0f172a")     # Deep Empty
+# --- PALET WARNA FLAT 2D MATTE (SOP ZERO-3D / ANTI-SLOP) ---
+FS_COLORS = {
+    "fat32": "#1e3a5f",     # Matte Deep Sky Blue
+    "vfat": "#1e3a5f",
+    "ntfs": "#1e40af",      # Matte Royal Blue
+    "ext4": "#14532d",      # Matte Forest Green
+    "exfat": "#0f766e",     # Matte Dark Teal
+    "btrfs": "#3730a3",     # Matte Indigo
+    "swap": "#713f12",      # Matte Amber Brown
+    "unallocated": "#1e293b", # Slate Dark Charcoal
+    "raw": "#334155"        # Neutral Slate
+}
+
+def get_fs_color(fs_type: str, is_unallocated: bool = False) -> str:
+    if is_unallocated:
+        return FS_COLORS["unallocated"]
+    return FS_COLORS.get((fs_type or "").lower(), FS_COLORS["raw"])
 
 
-class DiskBarWidget(QWidget):
-    """
-    Balok grafis partisi Flat 2D Modern:
-    - Sudut sedikit membulat (radius 4px)
-    - Garis pemisah halus 1px
-    - Flat matte tanpa gradasi timbul/glossy
-    """
-    partitionSelected = pyqtSignal(dict, dict)
-    partitionDoubleClicked = pyqtSignal(dict, dict)
-    contextMenuRequested = pyqtSignal(QPoint, dict, dict)
+# --- CUSTOM FLAT 2D PARTITION BAR (GNOME DISKS STYLE) ---
+class GnomePartitionBar(QWidget):
+    partitionSelected = pyqtSignal(dict) # Mengirim partisi yang diklik
 
-    def __init__(self, disk_data, parent=None):
+    def __init__(self, parent=None):
         super().__init__(parent)
-        self.disk_data = disk_data
-        self.selected_part = None
-        self.hovered_part = None
-        self.setFixedHeight(68)
+        self.partitions = []
+        self.selected_partition = None
+        self.setMinimumHeight(76)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)
-        self.layout_parts = disk_data.get("layout", []) or disk_data.get("partitions", [])
-        self.rects = []
+        self.hovered_index = -1
 
-    def setSelectedPartition(self, part):
-        self.selected_part = part
+    def set_layout(self, partitions: list, selected=None):
+        self.partitions = partitions or []
+        self.selected_partition = selected if selected in self.partitions else (self.partitions[0] if self.partitions else None)
+        self.update()
+
+    def select_partition(self, part):
+        self.selected_partition = part
         self.update()
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
         w = self.width()
         h = self.height()
-        
-        painter.fillRect(0, 0, w, h, QColor("#0b0f17"))
-        
-        total_size = sum(p.get("size", 1) for p in self.layout_parts)
-        if total_size <= 0:
+        radius = 8
+
+        # Background base container
+        bg_path = QtGui.QPainterPath()
+        bg_path.addRoundedRect(0, 0, w, h, radius, radius)
+        painter.fillPath(bg_path, QColor("#0d131f"))
+        painter.setPen(QPen(QColor("#1e293b"), 1))
+        painter.drawPath(bg_path)
+
+        if not self.partitions:
+            painter.setPen(QColor("#64748b"))
+            painter.setFont(QFont("Ubuntu Sans", 10))
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Tidak ada data partisi pada drive ini")
             return
 
-        self.rects = []
-        x_offset = 0
-        min_w = 75
-        num_parts = len(self.layout_parts)
-        
-        for i, part in enumerate(self.layout_parts):
-            p_size = part.get("size", 1)
-            if i == num_parts - 1:
-                pw = max(min_w, w - x_offset)
-            else:
-                pw = max(min_w, int((p_size / total_size) * w))
-                if x_offset + pw > w:
-                    pw = max(min_w, w - x_offset)
+        total_bytes = sum(max(p.get("size", 1), 1) for p in self.partitions)
+        current_x = 0
 
-            rect = QRect(x_offset, 0, pw, h)
-            self.rects.append((rect, part))
-            
-            is_unalloc = part.get("is_unallocated", False)
-            fstype = (part.get("fstype") or "").lower()
-            
+        for i, p in enumerate(self.partitions):
+            p_size = max(p.get("size", 1), 1)
+            p_w = int((p_size / total_bytes) * w)
+            if i == len(self.partitions) - 1:
+                p_w = w - current_x # Penutup sisa lebar
+            if p_w <= 0:
+                continue
+
+            rect = QRect(current_x, 0, p_w, h)
+            is_unalloc = p.get("is_unallocated", False)
+            is_sel = (self.selected_partition == p)
+
+            # Warna solid flat matte
+            fs = p.get("fstype", "")
+            base_col = QColor(get_fs_color(fs, is_unalloc))
+            if is_sel:
+                base_col = base_col.lighter(125)
+
+            # Path per block dengan clip batas container
+            block_path = QtGui.QPainterPath()
+            if len(self.partitions) == 1:
+                block_path.addRoundedRect(0, 0, w, h, radius, radius)
+            elif i == 0:
+                block_path.addRoundedRect(0, 0, p_w + radius, h, radius, radius)
+            elif i == len(self.partitions) - 1:
+                block_path.addRoundedRect(current_x - radius, 0, p_w + radius, h, radius, radius)
+            else:
+                block_path.addRect(rect)
+
+            painter.save()
+            painter.setClipPath(bg_path)
+            painter.fillPath(block_path, base_col)
+
+            # Pola garis diagonal halus khusus Unallocated Space
             if is_unalloc:
-                painter.fillRect(rect, COLOR_FLAT_UNALLOC)
-                # Arsir flat tipis
-                painter.save()
-                painter.setClipRect(rect)
-                painter.setPen(QPen(QColor(255, 255, 255, 12), 1))
-                for line_x in range(x_offset - h, x_offset + pw + h, 14):
-                    painter.drawLine(line_x, h, line_x + h, 0)
-                painter.restore()
-            else:
-                if "fat" in fstype:
-                    color = COLOR_FLAT_FAT32
-                    accent = QColor("#22c55e")
-                elif "ntfs" in fstype:
-                    color = COLOR_FLAT_NTFS
-                    accent = QColor("#3b82f6")
-                elif "ext" in fstype:
-                    color = COLOR_FLAT_EXT4
-                    accent = QColor("#a855f7")
-                elif "exfat" in fstype:
-                    color = COLOR_FLAT_EXFAT
-                    accent = QColor("#f59e0b")
-                else:
-                    color = COLOR_FLAT_DEFAULT
-                    accent = QColor("#64748b")
-                
-                painter.fillRect(rect, color)
-                painter.fillRect(QRect(rect.left(), 0, rect.width(), 2), accent)
+                hatch_pen = QPen(QColor("#334155"), 1, Qt.PenStyle.DotLine)
+                painter.setPen(hatch_pen)
+                for step in range(-h, p_w + h, 14):
+                    painter.drawLine(current_x + step, 0, current_x + step + h, h)
 
-            # Border pemisah flat 1px
-            painter.setPen(QPen(QColor("#0b0f17"), 1))
-            painter.drawRect(rect)
+            # Border pemisah antar partisi datar
+            if i > 0:
+                painter.setPen(QPen(QColor("#0d131f"), 2))
+                painter.drawLine(current_x, 0, current_x, h)
 
-            # Hover state
-            is_hovered = (self.hovered_part and self.hovered_part.get("name") == part.get("name"))
-            if is_hovered:
-                painter.fillRect(rect, QColor(255, 255, 255, 14))
-
-            # Highlight Seleksi (Border outline cyan)
-            is_active = (self.selected_part and self.selected_part.get("name") == part.get("name"))
-            if is_active:
-                painter.setPen(QPen(QColor("#38bdf8"), 2))
+            # Border aksen seleksi partisi aktif
+            if is_sel:
+                sel_pen = QPen(QColor("#38bdf8"), 2)
+                painter.setPen(sel_pen)
                 painter.drawRect(rect.adjusted(1, 1, -1, -1))
 
-            # Teks Baris 1: Nama Partisi & FS
-            painter.setPen(QColor("#ffffff" if not is_unalloc else "#94a3b8"))
-            f1 = painter.font()
-            f1.setPointSize(9)
-            f1.setBold(True)
-            painter.setFont(f1)
-            
-            p_name = part.get("name") or "Partisi"
-            fs_text = (part.get("fstype") or ("Free Space" if is_unalloc else "raw")).upper()
-            painter.drawText(rect.adjusted(8, 7, -8, -h//2), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, f"{p_name} ({fs_text})")
-            
-            # Teks Baris 2: Label & Kapasitas
-            f2 = painter.font()
-            f2.setPointSize(8)
-            f2.setBold(False)
-            painter.setFont(f2)
-            painter.setPen(QColor("#cbd5e1" if not is_unalloc else "#64748b"))
-            
-            size_str = part.get("size_human", "")
-            label_str = part.get("label")
-            info_str = f"[{label_str}] {size_str}" if label_str else size_str
-            painter.drawText(rect.adjusted(8, h//2, -8, -7), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, info_str)
+            # Teks nama partisi dan ukuran
+            if p_w > 45:
+                painter.setPen(QColor("#f8fafc" if is_sel else "#cbd5e1"))
+                f_bold = QFont("Ubuntu Sans", 9, QFont.Weight.DemiBold)
+                painter.setFont(f_bold)
+                
+                name_text = p.get("name", "Partition")
+                size_text = p.get("size_human", "")
+                
+                # Baris 1: Nama partisi / unallocated
+                t_rect_name = QRect(current_x + 8, 12, p_w - 16, 20)
+                painter.drawText(t_rect_name, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, name_text)
 
-            x_offset += pw
+                # Baris 2: Ukuran + FS
+                if p_w > 75:
+                    f_reg = QFont("Ubuntu Sans", 8)
+                    painter.setFont(f_reg)
+                    painter.setPen(QColor("#94a3b8"))
+                    desc_text = f"{size_text} ({fs.upper() if fs else 'Free'})"
+                    t_rect_desc = QRect(current_x + 8, 36, p_w - 16, 20)
+                    painter.drawText(t_rect_desc, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, desc_text)
 
-    def mouseMoveEvent(self, event):
-        pos = event.pos()
-        found = None
-        for rect, part in self.rects:
-            if rect.contains(pos):
-                found = part
-                if not part.get("is_unallocated") and not part.get("is_system") and abs(pos.x() - rect.right()) <= 6:
-                    self.setCursor(Qt.CursorShape.SizeHorCursor)
-                else:
-                    self.setCursor(Qt.CursorShape.PointingHandCursor)
-                break
-        else:
-            self.setCursor(Qt.CursorShape.ArrowCursor)
-
-        if found != self.hovered_part:
-            self.hovered_part = found
-            self.update()
-
-    def leaveEvent(self, event):
-        self.hovered_part = None
-        self.setCursor(Qt.CursorShape.ArrowCursor)
-        self.update()
+            painter.restore()
+            current_x += p_w
 
     def mousePressEvent(self, event):
-        pos = event.pos()
-        for rect, part in self.rects:
-            if rect.contains(pos):
-                self.selected_part = part
-                self.update()
-                self.partitionSelected.emit(self.disk_data, part)
-                if event.button() == Qt.MouseButton.RightButton:
-                    self.contextMenuRequested.emit(event.globalPosition().toPoint(), self.disk_data, part)
-                break
+        if event.button() == Qt.MouseButton.LeftButton and self.partitions:
+            w = self.width()
+            total_bytes = sum(max(p.get("size", 1), 1) for p in self.partitions)
+            current_x = 0
+            x_click = event.pos().x()
 
-    def mouseDoubleClickEvent(self, event):
-        pos = event.pos()
-        for rect, part in self.rects:
-            if rect.contains(pos):
-                self.partitionDoubleClicked.emit(self.disk_data, part)
-                break
-
-
-class DiskCardWidget(QFrame):
-    """Kartu storage device horizontal layout"""
-    def __init__(self, disk_data, on_select_callback, on_menu_callback, parent=None):
-        super().__init__(parent)
-        self.disk_data = disk_data
-        self.on_select_callback = on_select_callback
-        self.on_menu_callback = on_menu_callback
-        
-        self.setFrameShape(QFrame.Shape.StyledPanel)
-        self.setStyleSheet("""
-            DiskCardWidget {
-                background-color: #141a24;
-                border: 1px solid #1e293b;
-                border-radius: 6px;
-            }
-            DiskCardWidget:hover {
-                border: 1px solid #0284c7;
-            }
-        """)
-        
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(6, 6, 6, 6)
-        layout.setSpacing(8)
-        
-        # Info drive di sisi kiri
-        left_info = QFrame(self)
-        left_info.setFixedWidth(160)
-        left_info.setStyleSheet("background-color: #0f141d; border: 1px solid #1e293b; border-radius: 4px; padding: 4px;")
-        info_layout = QVBoxLayout(left_info)
-        info_layout.setContentsMargins(6, 6, 6, 6)
-        info_layout.setSpacing(3)
-        
-        dev_title = QLabel(f"<b style='font-size:12px; color:#ffffff;'>{disk_data['path']}</b>", left_info)
-        info_layout.addWidget(dev_title)
-        
-        size_label = QLabel(f"<span style='color:#38bdf8; font-weight:bold;'>{disk_data['size_human']}</span>", left_info)
-        info_layout.addWidget(size_label)
-        
-        if disk_data.get("is_usb"):
-            badge = QLabel("USB FLASHDISK", left_info)
-            badge.setStyleSheet("background-color: #064e3b; color: #34d399; font-weight: bold; font-size: 9px; border-radius: 2px; padding: 1px 3px;")
-            info_layout.addWidget(badge)
-        elif disk_data.get("is_system"):
-            badge = QLabel("SYSTEM OS", left_info)
-            badge.setStyleSheet("background-color: #7f1d1d; color: #f87171; font-weight: bold; font-size: 9px; border-radius: 2px; padding: 1px 3px;")
-            info_layout.addWidget(badge)
-        else:
-            badge = QLabel("INTERNAL DRIVE", left_info)
-            badge.setStyleSheet("background-color: #1e293b; color: #94a3b8; font-size: 9px; border-radius: 2px; padding: 1px 3px;")
-            info_layout.addWidget(badge)
-            
-        info_layout.addStretch()
-        layout.addWidget(left_info)
-        
-        # Balok partisi di sisi kanan
-        self.bar_widget = DiskBarWidget(disk_data, self)
-        self.bar_widget.partitionSelected.connect(self.on_select_callback)
-        self.bar_widget.contextMenuRequested.connect(self.on_menu_callback)
-        layout.addWidget(self.bar_widget, stretch=1)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.RightButton:
-            self.on_menu_callback(event.globalPosition().toPoint(), self.disk_data, None)
-        else:
-            self.on_select_callback(self.disk_data, None)
+            for i, p in enumerate(self.partitions):
+                p_size = max(p.get("size", 1), 1)
+                p_w = int((p_size / total_bytes) * w)
+                if i == len(self.partitions) - 1:
+                    p_w = w - current_x
+                if current_x <= x_click <= current_x + p_w:
+                    self.selected_partition = p
+                    self.update()
+                    self.partitionSelected.emit(p)
+                    break
+                current_x += p_w
 
 
+# --- DIALOG-DIALOG OPERASI NATIVE (FORMAT, RESIZE, LABEL, CREATE) ---
 class ModernDialog(QDialog):
-    def __init__(self, title, parent=None):
+    def __init__(self, title: str, parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setStyleSheet("""
             QDialog {
-                background-color: #141a24;
-                color: #f1f5f9;
-                font-size: 11px;
+                background-color: #0b111e;
+                color: #f8fafc;
+                font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
             }
             QLabel {
                 color: #cbd5e1;
+                font-size: 13px;
             }
             QLineEdit, QComboBox, QSpinBox {
-                background-color: #0b0f17;
-                border: 1px solid #1e293b;
-                border-radius: 4px;
-                padding: 6px 8px;
+                background-color: #162032;
+                border: 1px solid #2d3b55;
+                border-radius: 6px;
+                padding: 7px 10px;
                 color: #ffffff;
+                font-size: 13px;
             }
             QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
-                border: 1px solid #0284c7;
+                border: 1px solid #38bdf8;
             }
             QPushButton {
-                border-radius: 4px;
-                padding: 6px 14px;
+                background-color: #1e293b;
+                border: 1px solid #334155;
+                border-radius: 6px;
+                padding: 8px 16px;
+                color: #e2e8f0;
+                font-size: 13px;
                 font-weight: 500;
             }
-        """)
-
-
-class FormatDialog(ModernDialog):
-    def __init__(self, part_data, parent=None):
-        super().__init__(f"Format Partition - {part_data['name']}", parent)
-        self.setFixedSize(400, 220)
-        
-        layout = QVBoxLayout(self)
-        layout.setSpacing(12)
-        
-        layout.addWidget(QLabel(f"Format partisi fisik <b style='color:#38bdf8;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')}):"))
-        
-        form_layout = QVBoxLayout()
-        form_layout.setSpacing(6)
-        
-        form_layout.addWidget(QLabel("Partition Label:"))
-        self.label_edit = QLineEdit(self)
-        self.label_edit.setText(part_data.get("label") or "FLASHDISK")
-        form_layout.addWidget(self.label_edit)
-        
-        form_layout.addWidget(QLabel("File System:"))
-        self.fs_combo = QComboBox(self)
-        self.fs_combo.addItems([
-            "FAT32 (Kompatibel Flashdisk Windows & Linux)",
-            "NTFS (Windows Default)",
-            "exFAT (File Besar Flashdisk/SSD)",
-            "ext4 (Linux Native)"
-        ])
-        form_layout.addWidget(self.fs_combo)
-        
-        layout.addLayout(form_layout)
-        layout.addStretch()
-        
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        cancel_btn = QPushButton("Batal", self)
-        cancel_btn.clicked.connect(self.reject)
-        cancel_btn.setStyleSheet("background-color: #1e293b; color: #e2e8f0;")
-        btn_layout.addWidget(cancel_btn)
-        
-        ok_btn = QPushButton("OK (Tambah ke Antrean)", self)
-        ok_btn.clicked.connect(self.accept)
-        ok_btn.setStyleSheet("background-color: #0284c7; color: #ffffff;")
-        btn_layout.addWidget(ok_btn)
-        
-        layout.addLayout(btn_layout)
-
-    def get_values(self):
-        txt = self.fs_combo.currentText()
-        if "FAT32" in txt:
-            fs = "fat32"
-        elif "NTFS" in txt:
-            fs = "ntfs"
-        elif "exFAT" in txt:
-            fs = "exfat"
-        else:
-            fs = "ext4"
-        return fs, self.label_edit.text().strip()
-
-
-class ResizeDialog(ModernDialog):
-    def __init__(self, disk_data, part_data, parent=None):
-        super().__init__(f"Resize Partition - {part_data['name']}", parent)
-        self.setFixedSize(420, 240)
-        
-        cur_mb = max(100, int(part_data.get("size", 1024*1024*100) / (1024 * 1024)))
-        max_mb = max(cur_mb, int(disk_data.get("size", 1024*1024*100) / (1024 * 1024)))
-        
-        layout = QVBoxLayout(self)
-        layout.setSpacing(12)
-        
-        layout.addWidget(QLabel(f"Tentukan ukuran baru untuk <b style='color:#38bdf8;'>{part_data['name']}</b>:"))
-        
-        self.slider = QSlider(Qt.Orientation.Horizontal, self)
-        self.slider.setRange(100, max_mb)
-        self.slider.setValue(cur_mb)
-        self.slider.setStyleSheet("""
-            QSlider::groove:horizontal { height: 4px; background: #0b0f17; border-radius: 2px; }
-            QSlider::sub-page:horizontal { background: #0284c7; border-radius: 2px; }
-            QSlider::handle:horizontal { background: #38bdf8; width: 14px; margin: -5px 0; border-radius: 7px; }
-        """)
-        layout.addWidget(self.slider)
-        
-        spin_layout = QHBoxLayout()
-        spin_layout.addWidget(QLabel("Partition Size (MB):"))
-        self.spin = QSpinBox(self)
-        self.spin.setRange(100, max_mb)
-        self.spin.setValue(cur_mb)
-        spin_layout.addWidget(self.spin)
-        layout.addLayout(spin_layout)
-        
-        self.slider.valueChanged.connect(self.spin.setValue)
-        self.spin.valueChanged.connect(self.slider.setValue)
-        
-        layout.addStretch()
-        
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        cancel_btn = QPushButton("Batal", self)
-        cancel_btn.clicked.connect(self.reject)
-        cancel_btn.setStyleSheet("background-color: #1e293b; color: #e2e8f0;")
-        btn_layout.addWidget(cancel_btn)
-        
-        ok_btn = QPushButton("OK", self)
-        ok_btn.clicked.connect(self.accept)
-        ok_btn.setStyleSheet("background-color: #0284c7; color: #ffffff;")
-        btn_layout.addWidget(ok_btn)
-        
-        layout.addLayout(btn_layout)
-
-    def get_new_size_mb(self):
-        return self.spin.value()
-
-
-class LabelDialog(ModernDialog):
-    def __init__(self, part_data, parent=None):
-        super().__init__(f"Change Label - {part_data['name']}", parent)
-        self.setFixedSize(360, 180)
-        
-        layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(f"Masukkan label baru untuk <b style='color:#38bdf8;'>{part_data['name']}</b>:"))
-        
-        self.edit = QLineEdit(self)
-        self.edit.setText(part_data.get("label") or "")
-        layout.addWidget(self.edit)
-        
-        layout.addStretch()
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-        cancel_btn = QPushButton("Batal", self)
-        cancel_btn.clicked.connect(self.reject)
-        cancel_btn.setStyleSheet("background-color: #1e293b; color: #e2e8f0;")
-        btn_layout.addWidget(cancel_btn)
-        
-        ok_btn = QPushButton("OK", self)
-        ok_btn.clicked.connect(self.accept)
-        ok_btn.setStyleSheet("background-color: #0284c7; color: #ffffff;")
-        btn_layout.addWidget(ok_btn)
-        layout.addLayout(btn_layout)
-
-    def get_label(self):
-        return self.edit.text().strip()
-
-
-class ApplyProgressDialog(ModernDialog):
-    def __init__(self, pending_ops, parent=None):
-        super().__init__("Apply Pending Operations", parent)
-        self.pending_ops = pending_ops
-        self.setFixedSize(540, 400)
-        
-        layout = QVBoxLayout(self)
-        layout.setSpacing(10)
-        
-        layout.addWidget(QLabel(f"Menerapkan <b style='color:#38bdf8;'>{len(pending_ops)}</b> operasi ke perangkat penyimpanan fisik:"))
-        
-        self.progress = QProgressBar(self)
-        self.progress.setRange(0, 100)
-        self.progress.setValue(0)
-        self.progress.setStyleSheet("""
-            QProgressBar {
-                border: 1px solid #1e293b;
-                background-color: #0b0f17;
-                height: 18px;
-                border-radius: 4px;
-                text-align: center;
+            QPushButton:hover {
+                background-color: #334155;
+            }
+            QPushButton#primaryBtn {
+                background-color: #0284c7;
+                border: 1px solid #0369a1;
                 color: #ffffff;
                 font-weight: bold;
             }
-            QProgressBar::chunk {
-                background-color: #0284c7;
-                border-radius: 3px;
+            QPushButton#primaryBtn:hover {
+                background-color: #0369a1;
+            }
+            QPushButton#dangerBtn {
+                background-color: #991b1b;
+                border: 1px solid #7f1d1d;
+                color: #ffffff;
+                font-weight: bold;
+            }
+            QPushButton#dangerBtn:hover {
+                background-color: #b91c1c;
             }
         """)
-        layout.addWidget(self.progress)
-        
-        self.log_text = QTextEdit(self)
-        self.log_text.setReadOnly(True)
-        self.log_text.setStyleSheet("""
-            background-color: #0b0f17;
-            color: #e2e8f0;
-            font-family: monospace;
-            font-size: 11px;
-            border: 1px solid #1e293b;
-            border-radius: 4px;
-            padding: 6px;
-        """)
-        layout.addWidget(self.log_text)
-        
-        self.btn_layout = QHBoxLayout()
-        self.btn_layout.addStretch()
-        
-        self.close_btn = QPushButton("Tutup", self)
-        self.close_btn.clicked.connect(self.accept)
-        self.close_btn.setEnabled(False)
-        self.close_btn.setStyleSheet("background-color: #1e293b; color: #e2e8f0;")
-        self.btn_layout.addWidget(self.close_btn)
-        
-        self.proceed_btn = QPushButton("Proceed (Mulai)", self)
-        self.proceed_btn.clicked.connect(self.run_operations)
-        self.proceed_btn.setStyleSheet("background-color: #0284c7; color: #ffffff;")
-        self.btn_layout.addWidget(self.proceed_btn)
-        
-        layout.addLayout(self.btn_layout)
 
-    def log(self, text):
-        self.log_text.append(text)
-        QApplication.processEvents()
+class FormatDialog(ModernDialog):
+    def __init__(self, part_data: dict, parent=None):
+        super().__init__(f"Format Partition - {part_data['name']}", parent)
+        self.setFixedWidth(380)
+        self.part_data = part_data
 
-    def run_operations(self):
-        self.proceed_btn.setEnabled(False)
-        self.log("[*] Memulai eksekusi operasi antrean ke perangkat penyimpanan fisik...")
-        total = len(self.pending_ops)
-        
-        success = True
-        for i, op in enumerate(self.pending_ops):
-            self.progress.setValue(int((i / total) * 100))
-            self.log(f"[>] [{i+1}/{total}] {op['title']}...")
-            try:
-                op_type = op["type"]
-                if op_type == "format":
-                    msg = disk_engine.format_partition_task(op["device"], op["fsType"], op["label"])
-                    self.log(f"[+] {msg}")
-                elif op_type == "wipe":
-                    msg = disk_engine.wipe_disk_task(op["disk"], op["zeroFill"])
-                    self.log(f"[+] {msg}")
-                elif op_type == "resize":
-                    msg = disk_engine.resize_partition_task(op["disk"], op["partition"], op["newSizeMb"])
-                    self.log(f"[+] {msg}")
-                elif op_type == "create":
-                    msg = disk_engine.create_partition_task(op["disk"], op["startB"], op["sizeMb"], op["fsType"], op["label"])
-                    self.log(f"[+] {msg}")
-                elif op_type == "label":
-                    msg = disk_engine.change_label_task(op["partition"], op["fsType"], op["newLabel"])
-                    self.log(f"[+] {msg}")
-                elif op_type == "delete":
-                    msg = disk_engine.delete_partition_task(op["partition"])
-                    self.log(f"[+] {msg}")
-            except Exception as e:
-                self.log(f"[!] GAGAL: {e}")
-                success = False
-                break
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(14)
 
-        if success:
-            self.progress.setValue(100)
-            self.log("[+] Seluruh operasi berhasil diselesaikan dengan aman!")
-        else:
-            self.log("[!] Operasi dihentikan karena kesalahan teknis.")
-            
-        self.close_btn.setEnabled(True)
+        info_lbl = QLabel(f"Drive: <b>{part_data['name']}</b> ({part_data.get('size_human', '')})")
+        layout.addWidget(info_lbl)
+
+        layout.addWidget(QLabel("Partition Label:"))
+        self.label_edit = QLineEdit(self)
+        self.label_edit.setText(part_data.get("label") or "FLASHDISK")
+        layout.addWidget(self.label_edit)
+
+        layout.addWidget(QLabel("File System:"))
+        self.fs_combo = QComboBox(self)
+        self.fs_combo.addItems(["fat32", "exfat", "ntfs", "ext4"])
+        layout.addWidget(self.fs_combo)
+
+        btn_box = QHBoxLayout()
+        btn_box.addStretch()
+        cancel_btn = QPushButton("Batal", self)
+        cancel_btn.clicked.connect(self.reject)
+        ok_btn = QPushButton("Tambah ke Antrean", self)
+        ok_btn.setObjectName("primaryBtn")
+        ok_btn.clicked.connect(self.accept)
+        btn_box.addWidget(cancel_btn)
+        btn_box.addWidget(ok_btn)
+        layout.addLayout(btn_box)
+
+    def get_data(self):
+        return {
+            "label": self.label_edit.text().strip() or "VOLUME",
+            "fsType": self.fs_combo.currentText()
+        }
+
+class CreatePartitionDialog(ModernDialog):
+    def __init__(self, free_data: dict, parent=None):
+        super().__init__("Buat Partisi Baru di Free Space", parent)
+        self.setFixedWidth(400)
+        self.free_data = free_data
+        self.max_mb = int(free_data.get("size", 1048576) / (1024 * 1024))
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(14)
+
+        layout.addWidget(QLabel(f"Ruang Bebas Tersedia: <b>{free_data.get('size_human', '')}</b>"))
+
+        layout.addWidget(QLabel("Ukuran Partisi Baru (MB):"))
+        self.size_spin = QSpinBox(self)
+        self.size_spin.setRange(10, max(10, self.max_mb))
+        self.size_spin.setValue(max(10, self.max_mb))
+        layout.addWidget(self.size_spin)
+
+        layout.addWidget(QLabel("File System:"))
+        self.fs_combo = QComboBox(self)
+        self.fs_combo.addItems(["fat32", "exfat", "ntfs", "ext4"])
+        layout.addWidget(self.fs_combo)
+
+        layout.addWidget(QLabel("Label Partisi:"))
+        self.label_edit = QLineEdit(self)
+        self.label_edit.setText("PARTISI_BARU")
+        layout.addWidget(self.label_edit)
+
+        btn_box = QHBoxLayout()
+        btn_box.addStretch()
+        cancel_btn = QPushButton("Batal", self)
+        cancel_btn.clicked.connect(self.reject)
+        ok_btn = QPushButton("Tambah ke Antrean", self)
+        ok_btn.setObjectName("primaryBtn")
+        ok_btn.clicked.connect(self.accept)
+        btn_box.addWidget(cancel_btn)
+        btn_box.addWidget(ok_btn)
+        layout.addLayout(btn_box)
+
+    def get_data(self):
+        return {
+            "sizeMb": self.size_spin.value(),
+            "fsType": self.fs_combo.currentText(),
+            "label": self.label_edit.text().strip() or "PARTISI_BARU"
+        }
+
+class ResizeDialog(ModernDialog):
+    def __init__(self, part_data: dict, parent=None):
+        super().__init__(f"Resize Partition - {part_data['name']}", parent)
+        self.setFixedWidth(380)
+        self.part_data = part_data
+        curr_mb = int(part_data.get("size", 1048576) / (1024 * 1024))
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(14)
+
+        layout.addWidget(QLabel(f"Partisi: <b>{part_data['name']}</b> ({part_data.get('size_human', '')})"))
+        layout.addWidget(QLabel("Kapasitas Baru (MB):"))
+
+        self.size_spin = QSpinBox(self)
+        self.size_spin.setRange(20, curr_mb * 2)
+        self.size_spin.setValue(curr_mb)
+        layout.addWidget(self.size_spin)
+
+        btn_box = QHBoxLayout()
+        btn_box.addStretch()
+        cancel_btn = QPushButton("Batal", self)
+        cancel_btn.clicked.connect(self.reject)
+        ok_btn = QPushButton("Tambah ke Antrean", self)
+        ok_btn.setObjectName("primaryBtn")
+        ok_btn.clicked.connect(self.accept)
+        btn_box.addWidget(cancel_btn)
+        btn_box.addWidget(ok_btn)
+        layout.addLayout(btn_box)
+
+    def get_size_mb(self):
+        return self.size_spin.value()
+
+class ChangeLabelDialog(ModernDialog):
+    def __init__(self, part_data: dict, parent=None):
+        super().__init__(f"Ganti Label - {part_data['name']}", parent)
+        self.setFixedWidth(360)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(14)
+
+        layout.addWidget(QLabel(f"Partisi: <b>{part_data['name']}</b> ({part_data.get('fstype', '').upper()})"))
+        layout.addWidget(QLabel("Label Baru:"))
+        self.label_edit = QLineEdit(self)
+        self.label_edit.setText(part_data.get("label") or "")
+        layout.addWidget(self.label_edit)
+
+        btn_box = QHBoxLayout()
+        btn_box.addStretch()
+        cancel_btn = QPushButton("Batal", self)
+        cancel_btn.clicked.connect(self.reject)
+        ok_btn = QPushButton("Tambah ke Antrean", self)
+        ok_btn.setObjectName("primaryBtn")
+        ok_btn.clicked.connect(self.accept)
+        btn_box.addWidget(cancel_btn)
+        btn_box.addWidget(ok_btn)
+        layout.addLayout(btn_box)
+
+    def get_label(self):
+        return self.label_edit.text().strip()
 
 
+# --- APLIKASI UTAMA (GNOME DISKS / APPLE DISK UTILITY FULL OVERHAUL) ---
 class MainWindow(QMainWindow):
-    """Jendela Utama MegaParted Native Qt6 Modern 2026"""
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("MegaParted - Partition Assistant")
-        self.resize(1280, 830)
-        
+        self.setWindowTitle("MegaParted - Modern Disk Utility")
+        self.resize(1100, 720)
+        self.setMinimumSize(960, 620)
+
         self.disks = []
         self.selected_disk = None
         self.selected_part = None
         self.pending_ops = []
-        self.tree_items_map = {}
-        self.cards_map = {}
-        
-        # Stylesheet Modern 2026 (Dark Obsidian, Clean Bento, Flat Matte)
+
+        self.setup_ui_theme()
+        self.init_layout()
+        self.refresh_disks()
+
+    def setup_ui_theme(self):
         self.setStyleSheet("""
             QMainWindow {
-                background-color: #0b0f17;
+                background-color: #080d16;
+                font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
             }
-            QTreeWidget {
-                background-color: #111722;
-                color: #f1f5f9;
-                border: 1px solid #1e293b;
-                border-radius: 6px;
-                font-size: 11px;
+            QWidget {
+                color: #e2e8f0;
+                font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
+            }
+            /* SIDEBAR DRIVE LIST */
+            QListWidget#driveList {
+                background-color: #0d1424;
+                border: none;
+                border-right: 1px solid #1a2438;
                 outline: none;
+                padding: 8px 6px;
             }
-            QTreeWidget::item {
-                height: 28px;
-                padding-left: 4px;
+            QListWidget#driveList::item {
+                background-color: transparent;
+                border-radius: 8px;
+                padding: 10px 12px;
+                margin-bottom: 4px;
+                color: #cbd5e1;
             }
-            QTreeWidget::item:selected {
-                background-color: #0284c7;
+            QListWidget#driveList::item:hover {
+                background-color: #141f36;
                 color: #ffffff;
             }
-            QTreeWidget::item:hover {
-                background-color: #1e293b;
+            QListWidget#driveList::item:selected {
+                background-color: #1d2c4d;
+                border: 1px solid #38bdf8;
+                color: #ffffff;
             }
-            QHeaderView::section {
-                background-color: #141c2b;
-                color: #94a3b8;
-                padding: 6px 8px;
-                border: none;
-                border-bottom: 1px solid #1e293b;
-                border-right: 1px solid #1e293b;
-                font-weight: 600;
-                font-size: 10px;
-                text-transform: uppercase;
-                letter-spacing: 0.5px;
+            /* CARDS */
+            QFrame.bentoCard {
+                background-color: #0d1424;
+                border: 1px solid #1a2438;
+                border-radius: 10px;
+                padding: 16px;
             }
-            QStatusBar {
-                background-color: #070a10;
-                color: #94a3b8;
-                font-size: 11px;
-                border-top: 1px solid #1e293b;
-                padding: 3px;
+            /* BUTTONS */
+            QPushButton.toolBtn {
+                background-color: #141f36;
+                border: 1px solid #233352;
+                border-radius: 6px;
+                padding: 8px 14px;
+                color: #cbd5e1;
+                font-size: 13px;
+                font-weight: 500;
             }
-            QScrollBar:vertical {
-                border: none;
-                background: #0b0f17;
-                width: 6px;
+            QPushButton.toolBtn:hover {
+                background-color: #1d2c4d;
+                border-color: #38bdf8;
+                color: #ffffff;
             }
-            QScrollBar::handle:vertical {
-                background: #1e293b;
-                min-height: 20px;
-                border-radius: 3px;
+            QPushButton.toolBtn:disabled {
+                background-color: #0d1424;
+                border-color: #162034;
+                color: #475569;
             }
-            QScrollBar::handle:vertical:hover {
-                background: #38bdf8;
+            QPushButton#primaryAction {
+                background-color: #0284c7;
+                border: 1px solid #0369a1;
+                border-radius: 6px;
+                padding: 8px 16px;
+                color: #ffffff;
+                font-weight: bold;
+            }
+            QPushButton#primaryAction:hover {
+                background-color: #0369a1;
+            }
+            QPushButton#dangerAction {
+                background-color: #7f1d1d;
+                border: 1px solid #991b1b;
+                border-radius: 6px;
+                padding: 8px 14px;
+                color: #fca5a5;
+            }
+            QPushButton#dangerAction:hover {
+                background-color: #991b1b;
+                color: #ffffff;
+            }
+            QPushButton#dangerAction:disabled {
+                background-color: #0d1424;
+                border-color: #162034;
+                color: #475569;
             }
         """)
 
-        self.setup_ui()
-        
-        self.status_bar = self.statusBar()
-        self.status_bar.showMessage("Siap. Memuat perangkat penyimpanan...")
-        
-        QtCore.QTimer.singleShot(100, self.refresh_disks)
-
-    def setup_ui(self):
-        central_widget = QWidget(self)
-        self.setCentralWidget(central_widget)
-        main_layout = QVBoxLayout(central_widget)
+    def init_layout(self):
+        main_widget = QWidget(self)
+        self.setCentralWidget(main_widget)
+        main_layout = QHBoxLayout(main_widget)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
+        # SPLITTER: SIDEBAR DRIVE (KIRI) | DETAIL FOKUS DRIVE (KANAN)
+        splitter = QSplitter(Qt.Orientation.Horizontal, self)
+        splitter.setHandleWidth(1)
+
         # ==========================================
-        # 1. MODERN ACTION BAR (HORIZONTAL COMPACT)
+        # 1. SIDEBAR KIRI (DRIVES LIST)
         # ==========================================
-        action_bar = QFrame(central_widget)
-        action_bar.setFixedHeight(50)
-        action_bar.setStyleSheet("""
-            QFrame {
-                background-color: #101622;
-                border-bottom: 1px solid #1e293b;
-            }
-        """)
-        bar_layout = QHBoxLayout(action_bar)
-        bar_layout.setContentsMargins(12, 6, 12, 6)
-        bar_layout.setSpacing(8)
+        sidebar = QWidget(splitter)
+        sidebar.setMinimumWidth(260)
+        sidebar.setMaximumWidth(340)
+        sidebar.setStyleSheet("background-color: #0d1424;")
+        sb_layout = QVBoxLayout(sidebar)
+        sb_layout.setContentsMargins(12, 14, 12, 14)
+        sb_layout.setSpacing(10)
 
-        # Brand Title
-        brand_label = QLabel("<span style='color:#38bdf8; font-weight:bold; font-size:13px;'>MegaParted</span>", action_bar)
-        bar_layout.addWidget(brand_label)
+        # App Brand Header
+        brand_box = QHBoxLayout()
+        lbl_app = QLabel("<b>MegaParted</b>", sidebar)
+        lbl_app.setStyleSheet("font-size: 16px; color: #38bdf8; letter-spacing: 0.5px;")
+        btn_refresh = QPushButton(sidebar)
+        btn_refresh.setIcon(render_svg_icon("refresh", "#94a3b8", 15))
+        btn_refresh.setFixedSize(30, 30)
+        btn_refresh.setToolTip("Pindai Ulang Drive")
+        btn_refresh.setStyleSheet("background: transparent; border: 1px solid #1e293b; border-radius: 6px;")
+        btn_refresh.clicked.connect(self.refresh_disks)
+        brand_box.addWidget(lbl_app)
+        brand_box.addStretch()
+        brand_box.addWidget(btn_refresh)
+        sb_layout.addLayout(brand_box)
 
-        v_sep = QFrame()
-        v_sep.setFrameShape(QFrame.Shape.VLine)
-        v_sep.setStyleSheet("color: #1e293b;")
-        bar_layout.addWidget(v_sep)
+        # Drive Section Label
+        lbl_drives_title = QLabel("PHYSICAL STORAGE", sidebar)
+        lbl_drives_title.setStyleSheet("font-size: 11px; font-weight: bold; color: #64748b; letter-spacing: 1px;")
+        sb_layout.addWidget(lbl_drives_title)
 
-        # Action Buttons Style
-        btn_action_style = """
-            QPushButton {
-                background-color: #161e2c;
-                color: #e2e8f0;
-                border: 1px solid #1e293b;
-                border-radius: 5px;
-                padding: 5px 12px;
-                font-size: 11px;
-                font-weight: 500;
-            }
-            QPushButton:hover {
-                background-color: #212d40;
-                border: 1px solid #38bdf8;
-            }
-            QPushButton:pressed {
-                background-color: #0284c7;
-            }
-            QPushButton:disabled {
-                color: #475569;
-                border: 1px solid #141c28;
-                background-color: #0e141e;
-            }
-        """
+        # List Widget Drive
+        self.drive_list = QListWidget(sidebar)
+        self.drive_list.setObjectName("driveList")
+        self.drive_list.setIconSize(QSize(24, 24))
+        self.drive_list.itemClicked.connect(self.on_drive_item_clicked)
+        sb_layout.addWidget(self.drive_list)
 
-        # 1. APPLY BUTTON (PRIMARY BLUE CALL-TO-ACTION)
-        self.btn_apply = QPushButton("Apply", action_bar)
-        self.btn_apply.setIcon(render_svg_icon("apply", "#ffffff", 16))
-        self.btn_apply.setStyleSheet("""
-            QPushButton {
-                background-color: #0284c7;
-                color: #ffffff;
-                border: 1px solid #0369a1;
-                border-radius: 5px;
-                padding: 5px 14px;
-                font-size: 11px;
-                font-weight: bold;
-            }
-            QPushButton:hover {
-                background-color: #0ea5e9;
-                border: 1px solid #38bdf8;
-            }
-            QPushButton:pressed {
-                background-color: #0369a1;
-            }
-        """)
-        self.btn_apply.clicked.connect(self.on_apply_clicked)
-        bar_layout.addWidget(self.btn_apply)
+        # Pending Queue Card di Sidebar Bawah
+        self.queue_card = QFrame(sidebar)
+        self.queue_card.setStyleSheet("background-color: #111a2e; border: 1px solid #1e2c47; border-radius: 8px; padding: 10px;")
+        q_layout = QVBoxLayout(self.queue_card)
+        q_layout.setContentsMargins(6, 6, 6, 6)
+        q_layout.setSpacing(6)
 
-        # 2. DISCARD BUTTON
-        self.btn_discard = QPushButton("Discard", action_bar)
-        self.btn_discard.setIcon(render_svg_icon("discard", "#cbd5e1", 15))
-        self.btn_discard.setStyleSheet(btn_action_style)
-        self.btn_discard.clicked.connect(self.on_discard_clicked)
-        bar_layout.addWidget(self.btn_discard)
+        self.lbl_queue_status = QLabel("0 Operasi Menunggu", self.queue_card)
+        self.lbl_queue_status.setStyleSheet("color: #94a3b8; font-size: 12px; font-weight: bold;")
+        q_layout.addWidget(self.lbl_queue_status)
 
-        # 3. FORMAT
-        self.btn_format = QPushButton("Format", action_bar)
-        self.btn_format.setIcon(render_svg_icon("format", "#cbd5e1", 15))
-        self.btn_format.setStyleSheet(btn_action_style)
+        self.btn_apply = QPushButton("Terapkan Operasi", self.queue_card)
+        self.btn_apply.setObjectName("primaryAction")
+        self.btn_apply.setIcon(render_svg_icon("check", "#ffffff", 14))
+        self.btn_apply.setEnabled(False)
+        self.btn_apply.clicked.connect(self.on_apply_operations)
+        q_layout.addWidget(self.btn_apply)
+
+        sb_layout.addWidget(self.queue_card)
+        splitter.addWidget(sidebar)
+
+        # ==========================================
+        # 2. MAIN WORKSPACE (KANAN - SINGLE DRIVE FOCUS)
+        # ==========================================
+        right_container = QWidget(splitter)
+        right_container.setStyleSheet("background-color: #080d16;")
+        right_layout = QVBoxLayout(right_container)
+        right_layout.setContentsMargins(24, 20, 24, 20)
+        right_layout.setSpacing(16)
+
+        # --- A. DRIVE HEADER CARD ---
+        self.card_drive_header = QFrame(right_container)
+        self.card_drive_header.setProperty("class", "bentoCard")
+        dh_layout = QHBoxLayout(self.card_drive_header)
+        dh_layout.setContentsMargins(18, 14, 18, 14)
+        dh_layout.setSpacing(16)
+
+        self.lbl_drive_icon = QLabel(self.card_drive_header)
+        self.lbl_drive_icon.setFixedSize(48, 48)
+        dh_layout.addWidget(self.lbl_drive_icon)
+
+        drive_info_v = QVBoxLayout()
+        drive_info_v.setSpacing(3)
+        self.lbl_drive_name = QLabel("Memuat Drive...", self.card_drive_header)
+        self.lbl_drive_name.setStyleSheet("font-size: 18px; font-weight: bold; color: #f8fafc;")
+        self.lbl_drive_meta = QLabel("-", self.card_drive_header)
+        self.lbl_drive_meta.setStyleSheet("font-size: 13px; color: #94a3b8;")
+        drive_info_v.addWidget(self.lbl_drive_name)
+        drive_info_v.addWidget(self.lbl_drive_meta)
+        dh_layout.addLayout(drive_info_v)
+
+        dh_layout.addStretch()
+
+        self.btn_wipe_disk = QPushButton("Wipe Drive", self.card_drive_header)
+        self.btn_wipe_disk.setObjectName("dangerAction")
+        self.btn_wipe_disk.setIcon(render_svg_icon("wipe", "#fca5a5", 14))
+        self.btn_wipe_disk.clicked.connect(self.on_wipe_disk_clicked)
+        dh_layout.addWidget(self.btn_wipe_disk)
+
+        right_layout.addWidget(self.card_drive_header)
+
+        # --- B. PARTITION VISUAL BAR (GNOME DISKS PROPORTIONAL) ---
+        bar_container = QFrame(right_container)
+        bar_container.setProperty("class", "bentoCard")
+        bar_v = QVBoxLayout(bar_container)
+        bar_v.setContentsMargins(16, 14, 16, 14)
+        bar_v.setSpacing(10)
+
+        bar_header_h = QHBoxLayout()
+        lbl_volume_title = QLabel("VOLUMES & PARTITIONS", bar_container)
+        lbl_volume_title.setStyleSheet("font-size: 11px; font-weight: bold; color: #64748b; letter-spacing: 1px;")
+        bar_header_h.addWidget(lbl_volume_title)
+        bar_header_h.addStretch()
+        self.lbl_part_count = QLabel("0 Partisi", bar_container)
+        self.lbl_part_count.setStyleSheet("font-size: 12px; color: #94a3b8;")
+        bar_header_h.addWidget(self.lbl_part_count)
+        bar_v.addLayout(bar_header_h)
+
+        # Native Partition Bar Widget
+        self.part_bar = GnomePartitionBar(bar_container)
+        self.part_bar.partitionSelected.connect(self.on_partition_selected)
+        bar_v.addWidget(self.part_bar)
+
+        # --- C. TACTILE ACTION TOOLBAR (LANGSUNG DI BAWAH PARTITION BAR) ---
+        act_box = QHBoxLayout()
+        act_box.setSpacing(8)
+
+        self.btn_format = QPushButton("Format", bar_container)
+        self.btn_format.setProperty("class", "toolBtn")
+        self.btn_format.setIcon(render_svg_icon("format", "#cbd5e1", 14))
         self.btn_format.clicked.connect(self.on_format_clicked)
-        bar_layout.addWidget(self.btn_format)
+        act_box.addWidget(self.btn_format)
 
-        # 4. RESIZE
-        self.btn_resize = QPushButton("Resize", action_bar)
-        self.btn_resize.setIcon(render_svg_icon("resize", "#cbd5e1", 15))
-        self.btn_resize.setStyleSheet(btn_action_style)
+        self.btn_create = QPushButton("Partisi Baru", bar_container)
+        self.btn_create.setProperty("class", "toolBtn")
+        self.btn_create.setIcon(render_svg_icon("plus", "#cbd5e1", 14))
+        self.btn_create.clicked.connect(self.on_create_clicked)
+        act_box.addWidget(self.btn_create)
+
+        self.btn_resize = QPushButton("Resize", bar_container)
+        self.btn_resize.setProperty("class", "toolBtn")
+        self.btn_resize.setIcon(render_svg_icon("resize", "#cbd5e1", 14))
         self.btn_resize.clicked.connect(self.on_resize_clicked)
-        bar_layout.addWidget(self.btn_resize)
+        act_box.addWidget(self.btn_resize)
 
-        # 5. LABEL
-        self.btn_label = QPushButton("Label", action_bar)
-        self.btn_label.setIcon(render_svg_icon("label", "#cbd5e1", 15))
-        self.btn_label.setStyleSheet(btn_action_style)
+        self.btn_label = QPushButton("Ganti Label", bar_container)
+        self.btn_label.setProperty("class", "toolBtn")
+        self.btn_label.setIcon(render_svg_icon("tag", "#cbd5e1", 14))
         self.btn_label.clicked.connect(self.on_label_clicked)
-        bar_layout.addWidget(self.btn_label)
+        act_box.addWidget(self.btn_label)
 
-        # 6. DELETE
-        self.btn_delete = QPushButton("Delete", action_bar)
-        self.btn_delete.setIcon(render_svg_icon("delete", "#f87171", 15))
-        self.btn_delete.setStyleSheet(btn_action_style)
+        self.btn_delete = QPushButton("Hapus", bar_container)
+        self.btn_delete.setObjectName("dangerAction")
+        self.btn_delete.setIcon(render_svg_icon("trash", "#fca5a5", 14))
         self.btn_delete.clicked.connect(self.on_delete_clicked)
-        bar_layout.addWidget(self.btn_delete)
+        act_box.addWidget(self.btn_delete)
 
-        # 7. WIPE
-        self.btn_wipe = QPushButton("Wipe", action_bar)
-        self.btn_wipe.setIcon(render_svg_icon("wipe", "#cbd5e1", 15))
-        self.btn_wipe.setStyleSheet(btn_action_style)
-        self.btn_wipe.clicked.connect(self.on_wipe_clicked)
-        bar_layout.addWidget(self.btn_wipe)
+        act_box.addStretch()
+        bar_v.addLayout(act_box)
+        right_layout.addWidget(bar_container)
 
-        bar_layout.addStretch()
+        # --- D. PARTITION DETAILS METRIC CARD ---
+        self.card_details = QFrame(right_container)
+        self.card_details.setProperty("class", "bentoCard")
+        det_layout = QVBoxLayout(self.card_details)
+        det_layout.setContentsMargins(18, 16, 18, 16)
+        det_layout.setSpacing(12)
 
-        # 8. REFRESH
-        self.btn_refresh = QPushButton("Refresh", action_bar)
-        self.btn_refresh.setIcon(render_svg_icon("refresh", "#cbd5e1", 15))
-        self.btn_refresh.setStyleSheet(btn_action_style)
-        self.btn_refresh.clicked.connect(self.refresh_disks)
-        bar_layout.addWidget(self.btn_refresh)
+        lbl_det_title = QLabel("PARTITION PROPERTIES", self.card_details)
+        lbl_det_title.setStyleSheet("font-size: 11px; font-weight: bold; color: #64748b; letter-spacing: 1px;")
+        det_layout.addWidget(lbl_det_title)
 
-        main_layout.addWidget(action_bar)
+        grid_details = QHBoxLayout()
+        grid_details.setSpacing(24)
 
-        # ==========================================
-        # 2. WORKSPACE SPLITTER (SIDEBAR + MAIN DUAL-VIEW)
-        # ==========================================
-        workspace_widget = QWidget(central_widget)
-        workspace_layout = QHBoxLayout(workspace_widget)
-        workspace_layout.setContentsMargins(10, 10, 10, 10)
-        workspace_layout.setSpacing(10)
+        # Kolom 1
+        col1 = QVBoxLayout()
+        col1.setSpacing(8)
+        self.val_part_name = QLabel("<b>-</b>", self.card_details)
+        self.val_part_fs = QLabel("<b>-</b>", self.card_details)
+        self.val_part_size = QLabel("<b>-</b>", self.card_details)
+        col1.addWidget(QLabel("Partition Device:"))
+        col1.addWidget(self.val_part_name)
+        col1.addWidget(QLabel("File System:"))
+        col1.addWidget(self.val_part_fs)
+        col1.addWidget(QLabel("Size:"))
+        col1.addWidget(self.val_part_size)
+        grid_details.addLayout(col1)
 
-        h_splitter = QSplitter(Qt.Orientation.Horizontal, workspace_widget)
-        workspace_layout.addWidget(h_splitter)
+        # Kolom 2
+        col2 = QVBoxLayout()
+        col2.setSpacing(8)
+        self.val_part_label = QLabel("<b>-</b>", self.card_details)
+        self.val_part_mount = QLabel("<b>-</b>", self.card_details)
+        self.val_part_status = QLabel("<b>-</b>", self.card_details)
+        col2.addWidget(QLabel("Label:"))
+        col2.addWidget(self.val_part_label)
+        col2.addWidget(QLabel("Mount Point:"))
+        col2.addWidget(self.val_part_mount)
+        col2.addWidget(QLabel("Security / Protection:"))
+        col2.addWidget(self.val_part_status)
+        grid_details.addLayout(col2)
 
-        # --- SIDEBAR KIRI (BENTO CARDS) ---
-        sidebar_widget = QWidget(self)
-        sidebar_widget.setFixedWidth(260)
-        sidebar_layout = QVBoxLayout(sidebar_widget)
-        sidebar_layout.setContentsMargins(0, 0, 0, 0)
-        sidebar_layout.setSpacing(10)
+        det_layout.addLayout(grid_details)
+        right_layout.addWidget(self.card_details)
 
-        card_qss = """
-            QFrame {
-                background-color: #111722;
-                border: 1px solid #1e293b;
-                border-radius: 6px;
-            }
-        """
+        right_layout.addStretch()
+        splitter.addWidget(right_container)
+        splitter.setSizes([280, 820])
 
-        sidebar_btn_qss = """
-            QPushButton {
-                text-align: left;
-                background-color: #161e2c;
-                color: #e2e8f0;
-                border: 1px solid #1e293b;
-                border-radius: 4px;
-                padding: 6px 10px;
-                font-size: 11px;
-            }
-            QPushButton:hover {
-                background-color: #212d40;
-                border: 1px solid #38bdf8;
-            }
-            QPushButton:disabled {
-                color: #475569;
-                border: 1px solid #121822;
-                background-color: #0e131a;
-            }
-        """
+        main_layout.addWidget(splitter)
 
-        # Card 1: Wizards
-        card_wiz = QFrame(sidebar_widget)
-        card_wiz.setStyleSheet(card_qss)
-        cw_layout = QVBoxLayout(card_wiz)
-        cw_layout.setContentsMargins(10, 8, 10, 8)
-        cw_layout.setSpacing(6)
-        
-        lbl_eyebrow_wiz = QLabel("WIZARDS", card_wiz)
-        lbl_eyebrow_wiz.setStyleSheet("color: #64748b; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; border:none;")
-        cw_layout.addWidget(lbl_eyebrow_wiz)
-        
-        btn_wiz_fmt = QPushButton("Format Flashdisk Wizard", card_wiz)
-        btn_wiz_fmt.setIcon(render_svg_icon("format", "#94a3b8", 15))
-        btn_wiz_fmt.setStyleSheet(sidebar_btn_qss)
-        btn_wiz_fmt.clicked.connect(self.on_format_clicked)
-        cw_layout.addWidget(btn_wiz_fmt)
-        
-        btn_wiz_wipe = QPushButton("Wipe Hard Drive Wizard", card_wiz)
-        btn_wiz_wipe.setIcon(render_svg_icon("wipe", "#94a3b8", 15))
-        btn_wiz_wipe.setStyleSheet(sidebar_btn_qss)
-        btn_wiz_wipe.clicked.connect(self.on_wipe_clicked)
-        cw_layout.addWidget(btn_wiz_wipe)
-        sidebar_layout.addWidget(card_wiz)
-
-        # Card 2: Operations
-        card_ops = QFrame(sidebar_widget)
-        card_ops.setStyleSheet(card_qss)
-        cops_layout = QVBoxLayout(card_ops)
-        cops_layout.setContentsMargins(10, 8, 10, 8)
-        cops_layout.setSpacing(6)
-        
-        lbl_eyebrow_ops = QLabel("PARTITION OPERATIONS", card_ops)
-        lbl_eyebrow_ops.setStyleSheet("color: #64748b; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; border:none;")
-        cops_layout.addWidget(lbl_eyebrow_ops)
-        
-        self.lbl_selected_part = QLabel("Pilih partisi fisik", card_ops)
-        self.lbl_selected_part.setStyleSheet("color: #cbd5e1; font-size: 11px; border:none;")
-        cops_layout.addWidget(self.lbl_selected_part)
-        
-        self.btn_side_resize = QPushButton("Resize / Move Partition", card_ops)
-        self.btn_side_resize.setIcon(render_svg_icon("resize", "#94a3b8", 15))
-        self.btn_side_resize.setStyleSheet(sidebar_btn_qss)
-        self.btn_side_resize.clicked.connect(self.on_resize_clicked)
-        cops_layout.addWidget(self.btn_side_resize)
-        
-        self.btn_side_format = QPushButton("Format Partition", card_ops)
-        self.btn_side_format.setIcon(render_svg_icon("format", "#94a3b8", 15))
-        self.btn_side_format.setStyleSheet(sidebar_btn_qss)
-        self.btn_side_format.clicked.connect(self.on_format_clicked)
-        cops_layout.addWidget(self.btn_side_format)
-        
-        self.btn_side_label = QPushButton("Change Label", card_ops)
-        self.btn_side_label.setIcon(render_svg_icon("label", "#94a3b8", 15))
-        self.btn_side_label.setStyleSheet(sidebar_btn_qss)
-        self.btn_side_label.clicked.connect(self.on_label_clicked)
-        cops_layout.addWidget(self.btn_side_label)
-        
-        self.btn_side_delete = QPushButton("Delete Partition", card_ops)
-        self.btn_side_delete.setIcon(render_svg_icon("delete", "#f87171", 15))
-        self.btn_side_delete.setStyleSheet(sidebar_btn_qss)
-        self.btn_side_delete.clicked.connect(self.on_delete_clicked)
-        cops_layout.addWidget(self.btn_side_delete)
-        sidebar_layout.addWidget(card_ops)
-
-        # Card 3: Pending Operations
-        card_pending = QFrame(sidebar_widget)
-        card_pending.setStyleSheet(card_qss)
-        cp_layout = QVBoxLayout(card_pending)
-        cp_layout.setContentsMargins(10, 8, 10, 8)
-        cp_layout.setSpacing(6)
-        
-        lbl_eyebrow_p = QLabel("PENDING OPERATIONS", card_pending)
-        lbl_eyebrow_p.setStyleSheet("color: #64748b; font-size: 9px; font-weight: 700; letter-spacing: 0.8px; border:none;")
-        cp_layout.addWidget(lbl_eyebrow_p)
-        
-        self.pending_list = QtWidgets.QListWidget(card_pending)
-        self.pending_list.setStyleSheet("background-color: #0b0f17; color: #f1f5f9; font-size: 11px; border: 1px solid #1e293b; border-radius: 4px; padding: 4px;")
-        cp_layout.addWidget(self.pending_list)
-        
-        btn_apply_now = QPushButton("Apply Now", card_pending)
-        btn_apply_now.setIcon(render_svg_icon("apply", "#ffffff", 15))
-        btn_apply_now.setStyleSheet("background-color: #0284c7; color: white; font-weight: bold; padding: 6px; border-radius: 4px;")
-        btn_apply_now.clicked.connect(self.on_apply_clicked)
-        cp_layout.addWidget(btn_apply_now)
-        sidebar_layout.addWidget(card_pending)
-
-        h_splitter.addWidget(sidebar_widget)
-
-        # --- RIGHT WORKSPACE (TABEL ATAS + DIAGRAM BAWAH) ---
-        v_splitter = QSplitter(Qt.Orientation.Vertical, workspace_widget)
-        
-        # 1. Tabel Atas
-        self.tree = QTreeWidget(v_splitter)
-        self.tree.setHeaderLabels(["Drive", "Partition Table", "Capacity", "Partitions", "Type", "Status"])
-        self.tree.setColumnWidth(0, 250)
-        self.tree.setColumnWidth(1, 130)
-        self.tree.setColumnWidth(2, 110)
-        self.tree.setColumnWidth(3, 140)
-        self.tree.setColumnWidth(4, 130)
-        self.tree.itemClicked.connect(self.on_tree_item_clicked)
-        self.tree.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.tree.customContextMenuRequested.connect(self.on_tree_context_menu)
-        v_splitter.addWidget(self.tree)
-
-        # 2. Graphical Disk View (Bawah)
-        self.scroll_area = QScrollArea(v_splitter)
-        self.scroll_area.setWidgetResizable(True)
-        self.scroll_area.setStyleSheet("background-color: #0b0f17; border: 1px solid #1e293b; border-radius: 6px;")
-        
-        self.graph_container = QWidget()
-        self.graph_container.setStyleSheet("background-color: #0b0f17;")
-        self.graph_layout = QVBoxLayout(self.graph_container)
-        self.graph_layout.setContentsMargins(8, 8, 8, 8)
-        self.graph_layout.setSpacing(8)
-        self.scroll_area.setWidget(self.graph_container)
-        
-        v_splitter.addWidget(self.scroll_area)
-        v_splitter.setSizes([340, 480])
-
-        h_splitter.addWidget(v_splitter)
-        h_splitter.setSizes([260, 1020])
-
-        main_layout.addWidget(workspace_widget)
-
+    # --- LOGIKA REFRESH & DATA POPULATION ---
     def refresh_disks(self):
-        self.status_bar.showMessage("Scanning block devices & physical layout...")
         try:
             self.disks = disk_engine.scan_all_disks()
-            self.populate_tree()
-            self.populate_graph()
-            
-            if not self.selected_disk and self.disks:
-                usb = next((d for d in self.disks if d.get("is_usb")), None)
-                self.select_disk(usb or self.disks[0])
-                
-            self.status_bar.showMessage(f"Siap. Ditemukan {len(self.disks)} drive penyimpanan fisik.")
+            self.populate_sidebar()
+            if self.disks:
+                # Prioritaskan flashdisk USB jika ada, jika tidak drive pertama
+                target = next((d for d in self.disks if d.get("is_usb")), self.disks[0])
+                self.select_disk_by_name(target["name"])
         except Exception as e:
-            self.status_bar.showMessage(f"Error scanning: {e}")
-            QMessageBox.critical(self, "Scan Error", f"Gagal membaca layout disk: {e}")
+            QMessageBox.critical(self, "Scan Error", f"Gagal membaca physical disk: {e}")
 
-    def populate_tree(self):
-        self.tree.clear()
-        self.tree_items_map.clear()
+    def populate_sidebar(self):
+        self.drive_list.clear()
         for d in self.disks:
-            disk_item = QTreeWidgetItem(self.tree)
-            disk_item.setText(0, f"{d['name']} ({d.get('model') or 'Drive'})")
-            disk_item.setIcon(0, render_svg_icon("usb" if d.get("is_usb") else "disk", "#94a3b8", 16))
-            disk_item.setText(1, f"{(d.get('pttype') or '-').upper()} Table")
-            disk_item.setText(2, d.get("size_human", ""))
-            parts_count = len(d.get("partitions", []))
-            disk_item.setText(3, f"{parts_count} Partisi" if parts_count > 0 else "Kosong")
-            
-            if d.get("is_usb"):
-                disk_item.setText(4, "[USB Storage]")
-                disk_item.setForeground(4, QtGui.QBrush(QColor("#38bdf8")))
-            elif d.get("is_system"):
-                disk_item.setText(4, "[System OS]")
-                disk_item.setForeground(4, QtGui.QBrush(QColor("#f87171")))
-            else:
-                disk_item.setText(4, "[Internal Drive]")
-                disk_item.setForeground(4, QtGui.QBrush(QColor("#94a3b8")))
-                
-            disk_item.setText(5, "Locked" if d.get("is_system") else "Ready")
-            disk_item.setData(0, Qt.ItemDataRole.UserRole, ("disk", d))
-            self.tree_items_map[d['name']] = disk_item
+            item = QListWidgetItem(self.drive_list)
+            is_usb = d.get("is_usb", False)
+            is_sys = d.get("is_system", False)
+            model = d.get("model") or "Physical Drive"
+            size = d.get("size_human", "")
+            name = d.get("name", "")
 
-    def populate_graph(self):
-        while self.graph_layout.count():
-            item = self.graph_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
-        self.cards_map.clear()
+            # Format label sidebar 2 baris bersih
+            item.setText(f"{name.upper()}  •  {size}\n{model}")
+            item.setIcon(render_svg_icon("usb" if is_usb else "disk", "#38bdf8" if is_usb else "#94a3b8", 22))
+            item.setData(Qt.ItemDataRole.UserRole, d)
 
-        for d in self.disks:
-            card = DiskCardWidget(d, self.on_graph_partition_selected, self.on_context_menu_requested, self.graph_container)
-            self.graph_layout.addWidget(card)
-            self.cards_map[d['name']] = card
-            
-        self.graph_layout.addStretch()
+            # Pewarnaan status
+            if is_sys:
+                item.setToolTip("Drive Sistem OS (Dilindungi Mutlak)")
+            elif is_usb:
+                item.setToolTip("Flashdisk / Eksternal USB Drive")
 
-    def select_disk(self, disk_data):
+    def on_drive_item_clicked(self, item):
+        data = item.data(Qt.ItemDataRole.UserRole)
+        if data:
+            self.select_disk(data)
+
+    def select_disk_by_name(self, name: str):
+        for i in range(self.drive_list.count()):
+            item = self.drive_list.item(i)
+            d = item.data(Qt.ItemDataRole.UserRole)
+            if d and d.get("name") == name:
+                self.drive_list.setCurrentItem(item)
+                self.select_disk(d)
+                break
+
+    def select_disk(self, disk_data: dict):
         self.selected_disk = disk_data
+        is_usb = disk_data.get("is_usb", False)
+        is_sys = disk_data.get("is_system", False)
+        name = disk_data.get("name", "")
+        model = disk_data.get("model") or "Storage Drive"
+        size = disk_data.get("size_human", "")
+        pttype = (disk_data.get("pttype") or "Unknown").upper()
+
+        # Update Header Card
+        self.lbl_drive_icon.setPixmap(render_svg_icon("usb" if is_usb else "disk", "#38bdf8" if is_usb else "#94a3b8", 40).pixmap(40, 40))
+        self.lbl_drive_name.setText(f"{model} ({size})")
         
-        d_item = self.tree_items_map.get(disk_data['name'])
-        if d_item:
-            self.tree.setCurrentItem(d_item)
-            
+        type_badge = "<span style='color:#38bdf8;'>[USB Removable]</span>" if is_usb else ("<span style='color:#f87171;'>[Protected System OS]</span>" if is_sys else "<span style='color:#94a3b8;'>[Internal Storage]</span>")
+        self.lbl_drive_meta.setText(f"/dev/{name}  •  {pttype} Partition Scheme  •  {type_badge}")
+
+        # Proteksi Wipe Disk
+        self.btn_wipe_disk.setEnabled(not is_sys)
+
+        # Update Layout Balok Partisi
         layout_parts = disk_data.get("layout", []) or disk_data.get("partitions", [])
+        self.part_bar.set_layout(layout_parts)
+        self.lbl_part_count.setText(f"{len(layout_parts)} Sektor / Partisi")
+
+        # Otomatis pilih partisi pertama jika ada
         if layout_parts:
-            self.select_part(disk_data, layout_parts[0])
+            self.select_partition(layout_parts[0])
         else:
-            self.select_part(disk_data, None)
+            self.select_partition(None)
 
-    def select_part(self, disk_data, part_data):
-        self.selected_disk = disk_data
+    def on_partition_selected(self, part_data: dict):
+        self.select_partition(part_data)
+
+    def select_partition(self, part_data: dict):
         self.selected_part = part_data
-        
-        if part_data:
-            is_unalloc = part_data.get("is_unallocated", False)
-            is_sys = part_data.get("is_system", False)
-            fs = (part_data.get("fstype") or ("Unallocated" if is_unalloc else "raw")).upper()
-            lbl = part_data.get("label") or "-"
-            self.lbl_selected_part.setText(f"<b>{part_data['name']}</b> ({part_data.get('size_human', '')})<br>FS: <b style='color:#38bdf8;'>{fs}</b> | Label: <b>{lbl}</b>")
-            
-            if is_unalloc:
-                self.btn_side_resize.setEnabled(False)
-                self.btn_side_format.setEnabled(False)
-                self.btn_side_label.setEnabled(False)
-                self.btn_side_delete.setEnabled(False)
-            else:
-                self.btn_side_resize.setEnabled(not is_sys)
-                self.btn_side_format.setEnabled(not is_sys)
-                self.btn_side_label.setEnabled(True)
-                self.btn_side_delete.setEnabled(not is_sys)
-                
-            d_item = self.tree_items_map.get(disk_data['name'])
-            if d_item:
-                self.tree.setCurrentItem(d_item)
+        self.part_bar.select_partition(part_data)
+
+        if not part_data:
+            self.val_part_name.setText("<b>-</b>")
+            self.val_part_fs.setText("<b>-</b>")
+            self.val_part_size.setText("<b>-</b>")
+            self.val_part_label.setText("<b>-</b>")
+            self.val_part_mount.setText("<b>-</b>")
+            self.val_part_status.setText("<b>-</b>")
+            self.set_actions_state(format=False, create=False, resize=False, label=False, delete=False)
+            return
+
+        is_unalloc = part_data.get("is_unallocated", False)
+        is_sys = self.selected_disk.get("is_system", False) or part_data.get("is_system", False)
+        name = part_data.get("name", "")
+        size = part_data.get("size_human", "")
+        fs = (part_data.get("fstype") or ("Free Space" if is_unalloc else "raw")).upper()
+        label = part_data.get("label") or "-"
+        mounts = ", ".join(part_data.get("mountpoints") or []) or "Tidak Ter-mount"
+
+        self.val_part_name.setText(f"<b>/dev/{name}</b>" if not is_unalloc else "<b>Unallocated Physical Space</b>")
+        self.val_part_fs.setText(f"<b style='color:#38bdf8;'>{fs}</b>")
+        self.val_part_size.setText(f"<b>{size}</b>")
+        self.val_part_label.setText(f"<b>{label}</b>")
+        self.val_part_mount.setText(f"<b>{mounts}</b>")
+
+        if is_sys:
+            self.val_part_status.setText("<b style='color:#f87171;'>🔒 Terkunci (Sistem Linux Aktif)</b>")
+            self.set_actions_state(format=False, create=False, resize=False, label=False, delete=False)
+        elif is_unalloc:
+            self.val_part_status.setText("<b style='color:#38bdf8;'>Bebas untuk dibuat partisi baru</b>")
+            self.set_actions_state(format=False, create=True, resize=False, label=False, delete=False)
         else:
-            self.lbl_selected_part.setText("Pilih partisi pada disk")
-            self.btn_side_resize.setEnabled(False)
-            self.btn_side_format.setEnabled(False)
-            self.btn_side_label.setEnabled(False)
-            self.btn_side_delete.setEnabled(False)
-            
-        for d_name, card in self.cards_map.items():
-            card.bar_widget.setSelectedPartition(part_data if d_name == disk_data.get("name") else None)
-            
-        active_card = self.cards_map.get(disk_data.get("name"))
-        if active_card:
-            self.scroll_area.ensureWidgetVisible(active_card)
+            self.val_part_status.setText("<b style='color:#4ade80;'>Siap Dikelola</b>")
+            self.set_actions_state(format=True, create=False, resize=True, label=True, delete=True)
 
-    def on_tree_item_clicked(self, item, col):
-        data = item.data(0, Qt.ItemDataRole.UserRole)
-        if not data:
-            return
-        if data[0] == "disk":
-            self.select_disk(data[1])
-        elif data[0] == "part":
-            self.select_part(data[1], data[2])
+    def set_actions_state(self, format=False, create=False, resize=False, label=False, delete=False):
+        self.btn_format.setEnabled(format)
+        self.btn_create.setEnabled(create)
+        self.btn_resize.setEnabled(resize)
+        self.btn_label.setEnabled(label)
+        self.btn_delete.setEnabled(delete)
 
-    def on_graph_partition_selected(self, disk_data, part_data):
-        if part_data:
-            self.select_part(disk_data, part_data)
-        else:
-            self.select_disk(disk_data)
-
-    def on_tree_context_menu(self, pos):
-        item = self.tree.itemAt(pos)
-        if not item:
-            return
-        data = item.data(0, Qt.ItemDataRole.UserRole)
-        if not data:
-            return
-        gpos = self.tree.viewport().mapToGlobal(pos)
-        if data[0] == "disk":
-            self.on_context_menu_requested(gpos, data[1], None)
-        elif data[0] == "part":
-            self.on_context_menu_requested(gpos, data[1], data[2])
-
-    def on_context_menu_requested(self, global_pos, disk_data, part_data):
-        menu = QMenu(self)
-        menu.setStyleSheet("""
-            QMenu {
-                background-color: #141a24;
-                color: #f1f5f9;
-                border: 1px solid #1e293b;
-                padding: 4px;
-            }
-            QMenu::item:selected {
-                background-color: #0284c7;
-            }
-        """)
-        
-        if part_data and not part_data.get("is_unallocated"):
-            act_resize = menu.addAction(render_svg_icon("resize", "#94a3b8", 16), "Resize / Move Partition")
-            act_resize.setEnabled(not part_data.get("is_system"))
-            act_resize.triggered.connect(lambda: self.open_resize_dialog(disk_data, part_data))
-            
-            act_format = menu.addAction(render_svg_icon("format", "#94a3b8", 16), "Format Partition...")
-            act_format.setEnabled(not part_data.get("is_system"))
-            act_format.triggered.connect(lambda: self.open_format_dialog(part_data))
-            
-            act_label = menu.addAction(render_svg_icon("label", "#94a3b8", 16), "Change Label...")
-            act_label.triggered.connect(lambda: self.open_label_dialog(part_data))
-            
-            menu.addSeparator()
-            act_delete = menu.addAction(render_svg_icon("delete", "#f87171", 16), "Delete Partition")
-            act_delete.setEnabled(not part_data.get("is_system"))
-            act_delete.triggered.connect(lambda: self.queue_delete(part_data))
-            
-        elif part_data and part_data.get("is_unallocated"):
-            act_create = menu.addAction(render_svg_icon("create", "#94a3b8", 16), "Create Partition...")
-            act_create.triggered.connect(lambda: self.open_create_dialog(disk_data, part_data))
-            
-        elif disk_data:
-            act_wipe = menu.addAction(render_svg_icon("wipe", "#94a3b8", 16), "Wipe Hard Drive Clean")
-            act_wipe.setEnabled(not disk_data.get("is_system"))
-            act_wipe.triggered.connect(lambda: self.open_wipe_dialog(disk_data))
-            
-        menu.exec(global_pos)
-
-    # --- ACTIONS ---
+    # --- ACTION HANDLERS (QUEUED OPS) ---
     def on_format_clicked(self):
         if not self.selected_part or self.selected_part.get("is_unallocated"):
-            QMessageBox.information(self, "Format Partition", "Pilih partisi fisik yang ingin diformat.")
             return
-        if self.selected_part.get("is_system"):
-            QMessageBox.warning(self, "Proteksi OS", "DILARANG: Partisi sistem OS dilindungi dari format!")
-            return
-        self.open_format_dialog(self.selected_part)
-
-    def open_format_dialog(self, part_data):
-        dlg = FormatDialog(part_data, self)
+        dlg = FormatDialog(self.selected_part, self)
         if dlg.exec():
-            fs, label = dlg.get_values()
+            res = dlg.get_data()
             self.pending_ops.append({
                 "type": "format",
-                "title": f"Format {part_data['name']} [{fs.upper()}] Label: '{label}'",
-                "device": part_data["name"],
-                "fsType": fs,
-                "label": label
+                "desc": f"Format /dev/{self.selected_part['name']} ke {res['fsType'].upper()} (Label: {res['label']})",
+                "device": self.selected_part["name"],
+                "fsType": res["fsType"],
+                "label": res["label"]
             })
-            self.update_pending_ui()
+            self.update_queue_ui()
+
+    def on_create_clicked(self):
+        if not self.selected_part or not self.selected_part.get("is_unallocated"):
+            return
+        dlg = CreatePartitionDialog(self.selected_part, self)
+        if dlg.exec():
+            res = dlg.get_data()
+            self.pending_ops.append({
+                "type": "create",
+                "desc": f"Buat partisi {res['sizeMb']} MB di {self.selected_disk['name']} ({res['fsType'].upper()})",
+                "disk": self.selected_disk["name"],
+                "startB": self.selected_part.get("start_b", 0),
+                "sizeMb": res["sizeMb"],
+                "fsType": res["fsType"],
+                "label": res["label"]
+            })
+            self.update_queue_ui()
 
     def on_resize_clicked(self):
         if not self.selected_part or self.selected_part.get("is_unallocated"):
-            QMessageBox.information(self, "Resize Partition", "Pilih partisi fisik yang ingin di-resize.")
             return
-        if self.selected_part.get("is_system"):
-            QMessageBox.warning(self, "Proteksi OS", "DILARANG: Partisi OS aktif tidak dapat di-resize!")
-            return
-        self.open_resize_dialog(self.selected_disk, self.selected_part)
-
-    def open_resize_dialog(self, disk_data, part_data):
-        dlg = ResizeDialog(disk_data, part_data, self)
+        dlg = ResizeDialog(self.selected_part, self)
         if dlg.exec():
-            new_mb = dlg.get_new_size_mb()
+            new_mb = dlg.get_size_mb()
             self.pending_ops.append({
                 "type": "resize",
-                "title": f"Resize partisi {part_data['name']} ke {new_mb} MB",
-                "disk": disk_data["name"],
-                "partition": part_data["name"],
+                "desc": f"Resize /dev/{self.selected_part['name']} menjadi {new_mb} MB",
+                "disk": self.selected_disk["name"],
+                "partition": self.selected_part["name"],
                 "newSizeMb": new_mb
             })
-            self.update_pending_ui()
+            self.update_queue_ui()
 
     def on_label_clicked(self):
         if not self.selected_part or self.selected_part.get("is_unallocated"):
-            QMessageBox.information(self, "Change Label", "Pilih partisi fisik untuk mengubah label.")
             return
-        self.open_label_dialog(self.selected_part)
-
-    def open_label_dialog(self, part_data):
-        dlg = LabelDialog(part_data, self)
+        dlg = ChangeLabelDialog(self.selected_part, self)
         if dlg.exec():
             new_lbl = dlg.get_label()
             self.pending_ops.append({
                 "type": "label",
-                "title": f"Ubah label {part_data['name']} menjadi '{new_lbl}'",
-                "partition": part_data["name"],
-                "fsType": part_data.get("fstype") or "fat32",
+                "desc": f"Ganti label /dev/{self.selected_part['name']} ke '{new_lbl}'",
+                "partition": self.selected_part["name"],
+                "fsType": self.selected_part.get("fstype", "fat32"),
                 "newLabel": new_lbl
             })
-            self.update_pending_ui()
+            self.update_queue_ui()
 
     def on_delete_clicked(self):
         if not self.selected_part or self.selected_part.get("is_unallocated"):
-            QMessageBox.information(self, "Delete Partition", "Pilih partisi fisik yang ingin dihapus.")
             return
-        if self.selected_part.get("is_system"):
-            QMessageBox.warning(self, "Proteksi OS", "DILARANG: Partisi OS aktif dilindungi dari penghapusan!")
-            return
-        self.queue_delete(self.selected_part)
-
-    def queue_delete(self, part_data):
-        self.pending_ops.append({
-            "type": "delete",
-            "title": f"Hapus partisi fisik {part_data['name']}",
-            "partition": part_data["name"]
-        })
-        self.update_pending_ui()
-
-    def on_wipe_clicked(self):
-        if not self.selected_disk:
-            QMessageBox.information(self, "Wipe Disk", "Pilih drive disk fisik yang ingin di-wipe.")
-            return
-        if self.selected_disk.get("is_system"):
-            QMessageBox.warning(self, "Proteksi OS", "DILARANG: Drive OS aktif dilindungi dari wipe!")
-            return
-        self.open_wipe_dialog(self.selected_disk)
-
-    def open_wipe_dialog(self, disk_data):
-        ret = QMessageBox.question(
-            self, "Konfirmasi Wipe Disk",
-            f"PERINGATAN: Seluruh partisi dan data pada {disk_data['path']} akan dibersihkan!\nLanjutkan?",
+        reply = QMessageBox.question(
+            self, "Hapus Partisi",
+            f"Yakin ingin menghapus partisi /dev/{self.selected_part['name']}?\nOperasi akan dimasukkan ke antrean.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
         )
-        if ret == QMessageBox.StandardButton.Yes:
+        if reply == QMessageBox.StandardButton.Yes:
+            self.pending_ops.append({
+                "type": "delete",
+                "desc": f"Hapus partisi /dev/{self.selected_part['name']}",
+                "partition": self.selected_part["name"]
+            })
+            self.update_queue_ui()
+
+    def on_wipe_disk_clicked(self):
+        if not self.selected_disk or self.selected_disk.get("is_system"):
+            return
+        reply = QMessageBox.warning(
+            self, "Wipe Drive",
+            f"PERINGATAN KERAS:\nSeluruh partisi dan tabel partisi pada /dev/{self.selected_disk['name']} akan dihapus total!\nTambahkan ke antrean?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply == QMessageBox.StandardButton.Yes:
             self.pending_ops.append({
                 "type": "wipe",
-                "title": f"Wipe drive {disk_data['name']} clean",
-                "disk": disk_data["name"],
+                "desc": f"Wipe total tabel partisi pada /dev/{self.selected_disk['name']}",
+                "disk": self.selected_disk["name"],
                 "zeroFill": False
             })
-            self.update_pending_ui()
+            self.update_queue_ui()
 
-    def open_create_dialog(self, disk_data, part_data):
-        max_mb = max(100, int(part_data.get("size", 1024*1024*100) / (1024 * 1024)))
-        self.pending_ops.append({
-            "type": "create",
-            "title": f"Buat partisi FAT32 ({max_mb} MB) di {disk_data['name']}",
-            "disk": disk_data["name"],
-            "startB": part_data.get("start_b", 0),
-            "sizeMb": max_mb,
-            "fsType": "fat32",
-            "label": "PARTISI_BARU"
-        })
-        self.update_pending_ui()
-
-    def on_discard_clicked(self):
-        self.pending_ops = []
-        self.update_pending_ui()
-        self.status_bar.showMessage("Seluruh antrean operasi dibatalkan.")
-
-    def update_pending_ui(self):
-        self.pending_list.clear()
-        for i, op in enumerate(self.pending_ops):
-            self.pending_list.addItem(f"{i+1}. {op['title']}")
-        
+    def update_queue_ui(self):
         count = len(self.pending_ops)
+        self.lbl_queue_status.setText(f"{count} Operasi Menunggu")
+        self.btn_apply.setEnabled(count > 0)
         if count > 0:
-            self.btn_apply.setText(f"Apply ({count})")
-            self.status_bar.showMessage(f"Ada {count} operasi tertunda. Klik Apply untuk menerapkan.")
+            self.btn_apply.setText(f"Terapkan ({count}) Perubahan")
         else:
-            self.btn_apply.setText("Apply")
-            self.status_bar.showMessage("Siap.")
+            self.btn_apply.setText("Terapkan Operasi")
 
-    def on_apply_clicked(self):
+    def on_apply_operations(self):
         if not self.pending_ops:
-            QMessageBox.information(
-                self, "Tidak Ada Operasi Tertunda",
-                "Antrean operasi saat ini kosong.\n\n"
-                "Silakan pilih partisi flashdisk atau storage pada tabel/diagram, "
-                "lalu gunakan menu Format, Resize, atau Delete untuk menambahkan tindakan ke antrean.\n"
-                "Setelah itu klik tombol Apply untuk menerapkannya secara fisik ke disk."
-            )
             return
 
-        dlg = ApplyProgressDialog(self.pending_ops, self)
-        dlg.exec()
-        
-        self.pending_ops = []
-        self.update_pending_ui()
-        self.refresh_disks()
+        summary = "\n".join(f"{i+1}. {op['desc']}" for i, op in enumerate(self.pending_ops))
+        reply = QMessageBox.warning(
+            self, "Konfirmasi Eksekusi Fisik",
+            f"Operasi berikut akan segera dieksekusi ke disk fisik:\n\n{summary}\n\nLanjutkan eksekusi?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
 
+        # Progress Dialog
+        progress_dlg = QDialog(self)
+        progress_dlg.setWindowTitle("Mengeksekusi Operasi Disk...")
+        progress_dlg.setFixedSize(480, 260)
+        p_layout = QVBoxLayout(progress_dlg)
+        p_layout.setContentsMargins(20, 20, 20, 20)
 
-def main():
-    QApplication.setStyle("Fusion")
-    app = QApplication(sys.argv)
-    app.setApplicationName("MegaParted")
-    
-    font = app.font()
-    font.setFamily("IBM Plex Sans, Ubuntu Sans, Segoe UI, sans-serif")
-    font.setPointSize(9)
-    app.setFont(font)
+        p_lbl = QLabel("Sedang memproses antrean ke perangkat keras...", progress_dlg)
+        p_layout.addWidget(p_lbl)
 
-    win = MainWindow()
-    win.show()
-    sys.exit(app.exec())
+        p_bar = QProgressBar(progress_dlg)
+        p_bar.setRange(0, len(self.pending_ops))
+        p_bar.setValue(0)
+        p_layout.addWidget(p_bar)
 
+        p_log = QTextEdit(progress_dlg)
+        p_log.setReadOnly(True)
+        p_layout.addWidget(p_log)
+
+        progress_dlg.show()
+        QApplication.processEvents()
+
+        executed = 0
+        try:
+            for idx, op in enumerate(self.pending_ops):
+                p_lbl.setText(f"Memproses ({idx+1}/{len(self.pending_ops)}): {op['desc']}")
+                p_log.append(f"[*] Menjalankan: {op['desc']}")
+                QApplication.processEvents()
+
+                op_type = op["type"]
+                if op_type == "format":
+                    msg = disk_engine.format_partition_task(op["device"], op["fsType"], op["label"])
+                elif op_type == "create":
+                    msg = disk_engine.create_partition_task(op["disk"], op["startB"], op["sizeMb"], op["fsType"], op["label"])
+                elif op_type == "resize":
+                    msg = disk_engine.resize_partition_task(op["disk"], op["partition"], op["newSizeMb"])
+                elif op_type == "label":
+                    msg = disk_engine.change_label_task(op["partition"], op["fsType"], op["newLabel"])
+                elif op_type == "delete":
+                    msg = disk_engine.delete_partition_task(op["partition"])
+                elif op_type == "wipe":
+                    msg = disk_engine.wipe_disk_task(op["disk"], op["zeroFill"])
+                else:
+                    msg = "Operasi tidak dikenali"
+
+                p_log.append(f"[+] Berhasil: {msg}\n")
+                executed += 1
+                p_bar.setValue(executed)
+                QApplication.processEvents()
+
+            p_lbl.setText("Semua operasi selesai dengan sukses!")
+            self.pending_ops.clear()
+            self.update_queue_ui()
+            QMessageBox.information(self, "Sukses", "Seluruh perubahan partisi telah berhasil diterapkan.")
+        except Exception as e:
+            QMessageBox.critical(self, "Eksekusi Gagal", f"Terjadi kesalahan saat mengeksekusi operasi:\n{e}")
+        finally:
+            progress_dlg.close()
+            self.refresh_disks()
 
 if __name__ == "__main__":
-    main()
+    app = QApplication(sys.argv)
+    app.setFont(QFont("Ubuntu Sans", 10))
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec())
