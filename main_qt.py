@@ -33,9 +33,9 @@ if not os.environ.get("XDG_RUNTIME_DIR"):
 if not os.environ.get("QT_QPA_PLATFORM"):
     os.environ["QT_QPA_PLATFORM"] = "wayland;xcb"
 
-from PyQt6 import QtGui, QtSvg
-from PyQt6.QtCore import Qt, pyqtSignal, QPoint, QRect, QRectF, QSize, QByteArray
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QBrush, QPixmap, QIcon, QPainterPath
+from PyQt6 import QtSvg
+from PyQt6.QtCore import Qt, pyqtSignal, QPoint, QRectF, QSize, QByteArray
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap, QIcon, QPainterPath
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGridLayout, QSplitter, QListWidget, QListWidgetItem, QLabel, QPushButton,
