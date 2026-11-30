@@ -112,8 +112,8 @@ class GnomePartitionBar(QWidget):
         # Base track background
         bg_path = QtGui.QPainterPath()
         bg_path.addRoundedRect(0, 0, w, h, radius, radius)
-        painter.fillPath(bg_path, QColor("#090e17"))
-        painter.setPen(QPen(QColor("#1e293b"), 1))
+        painter.fillPath(bg_path, QColor("#0e0e11"))
+        painter.setPen(QPen(QColor("#202024"), 1))
         painter.drawPath(bg_path)
 
         if not self.partitions:
@@ -166,7 +166,7 @@ class GnomePartitionBar(QWidget):
 
             # Border pemisah antar partisi datar
             if i > 0:
-                painter.setPen(QPen(QColor("#090e17"), 1.5))
+                painter.setPen(QPen(QColor("#0e0e11"), 1.5))
                 painter.drawLine(current_x, 0, current_x, h)
 
             # Aksen seleksi partisi: garis atas 2px cyan halus + border subtle
@@ -443,91 +443,93 @@ class MainWindow(QMainWindow):
     def setup_ui_theme(self):
         self.setStyleSheet("""
             QMainWindow {
-                background-color: #090e17;
+                background-color: #09090b;
                 font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
             }
             QWidget {
-                color: #e2e8f0;
+                color: #fafafa;
                 font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
             }
             /* SIDEBAR DRIVE LIST */
             QListWidget#driveList {
-                background-color: #0c121e;
+                background-color: #111114;
                 border: none;
-                border-right: 1px solid #182234;
+                border-right: 1px solid #1f1f23;
                 outline: none;
-                padding: 8px 6px;
+                padding: 10px 8px;
             }
             QListWidget#driveList::item {
                 background-color: transparent;
+                border: 1px solid transparent;
                 border-radius: 6px;
                 padding: 10px 12px;
-                margin-bottom: 3px;
-                color: #94a3b8;
+                margin-bottom: 4px;
+                color: #a1a1aa;
             }
             QListWidget#driveList::item:hover {
-                background-color: #131c2e;
-                color: #f1f5f9;
+                background-color: #18181b;
+                color: #ffffff;
             }
             QListWidget#driveList::item:selected {
-                background-color: #172338;
-                border: 1px solid #2a3d5e;
+                background-color: #1e1e24;
+                border: 1px solid #3f3f46;
                 color: #ffffff;
             }
             /* CARDS */
             QFrame.bentoCard {
-                background-color: #0c121e;
-                border: 1px solid #182234;
+                background-color: #121215;
+                border: 1px solid #202024;
                 border-radius: 8px;
             }
             /* BUTTONS */
             QPushButton.toolBtn {
-                background-color: #131d2e;
-                border: 1px solid #202d42;
+                background-color: #18181b;
+                border: 1px solid #27272a;
                 border-radius: 6px;
-                padding: 7px 13px;
-                color: #cbd5e1;
+                padding: 7px 14px;
+                color: #d4d4d8;
                 font-size: 13px;
                 font-weight: 500;
             }
             QPushButton.toolBtn:hover {
-                background-color: #1a273e;
-                border-color: #38bdf8;
+                background-color: #27272a;
+                border-color: #3f3f46;
                 color: #ffffff;
             }
             QPushButton.toolBtn:disabled {
-                background-color: #0c121e;
-                border-color: #162030;
-                color: #475569;
+                background-color: #121215;
+                border-color: #1c1c1f;
+                color: #52525b;
             }
             QPushButton#primaryAction {
-                background-color: #0284c7;
-                border: 1px solid #0369a1;
+                background-color: #2563eb;
+                border: 1px solid #1d4ed8;
                 border-radius: 6px;
                 padding: 7px 16px;
                 color: #ffffff;
                 font-weight: 600;
             }
             QPushButton#primaryAction:hover {
-                background-color: #0369a1;
+                background-color: #1d4ed8;
             }
             QPushButton#dangerAction {
-                background-color: #7f1d1d;
-                border: 1px solid #991b1b;
+                background-color: #271415;
+                border: 1px solid #451a1c;
                 border-radius: 6px;
-                padding: 7px 13px;
-                color: #fca5a5;
+                padding: 7px 14px;
+                color: #f87171;
                 font-size: 13px;
                 font-weight: 500;
             }
             QPushButton#dangerAction:hover {
-                background-color: #991b1b;
+                background-color: #451a1c;
+                border-color: #ef4444;
                 color: #ffffff;
             }
             QPushButton#dangerAction:disabled {
-                background-color: #0c121e;
-                border-color: #162030;
-                color: #475569;
+                background-color: #121215;
+                border-color: #1c1c1f;
+                color: #52525b;
             }
         """)
 
@@ -547,7 +549,7 @@ class MainWindow(QMainWindow):
         sidebar = QWidget(splitter)
         sidebar.setMinimumWidth(260)
         sidebar.setMaximumWidth(320)
-        sidebar.setStyleSheet("background-color: #0c121e;")
+        sidebar.setStyleSheet("background-color: #111114;")
         sb_layout = QVBoxLayout(sidebar)
         sb_layout.setContentsMargins(12, 14, 12, 14)
         sb_layout.setSpacing(8)
@@ -581,7 +583,7 @@ class MainWindow(QMainWindow):
 
         # Pending Operations Bar di bawah sidebar
         self.queue_card = QFrame(sidebar)
-        self.queue_card.setStyleSheet("background-color: #101827; border: 1px solid #1e293b; border-radius: 6px; padding: 8px;")
+        self.queue_card.setStyleSheet("background-color: #16161a; border: 1px solid #27272a; border-radius: 6px; padding: 8px;")
         q_layout = QVBoxLayout(self.queue_card)
         q_layout.setContentsMargins(6, 6, 6, 6)
         q_layout.setSpacing(6)
@@ -604,7 +606,7 @@ class MainWindow(QMainWindow):
         # 2. MAIN WORKSPACE (KANAN - SINGLE DRIVE FOCUS)
         # ==========================================
         right_container = QWidget(splitter)
-        right_container.setStyleSheet("background-color: #090e17;")
+        right_container.setStyleSheet("background-color: #09090b;")
         right_layout = QVBoxLayout(right_container)
         right_layout.setContentsMargins(24, 20, 24, 20)
         right_layout.setSpacing(16)
@@ -825,8 +827,8 @@ class MainWindow(QMainWindow):
         self.lbl_drive_icon.setPixmap(render_svg_icon("usb" if is_usb else "disk", "#38bdf8" if is_usb else "#94a3b8", 36).pixmap(36, 36))
         self.lbl_drive_name.setText(f"{model} ({size})")
         
-        type_badge = "<span style='color:#38bdf8;'>Removable USB</span>" if is_usb else ("<span style='color:#f87171;'>Protected System OS</span>" if is_sys else "<span style='color:#94a3b8;'>Internal Drive</span>")
-        self.lbl_drive_meta.setText(f"/dev/{name}  •  {pttype} Partition Scheme  •  {type_badge}")
+        type_badge = "Removable USB" if is_usb else ("Protected System OS" if is_sys else "Internal Drive")
+        self.lbl_drive_meta.setText(f"/dev/{name}   •   {pttype} Partition Scheme   •   {type_badge}")
 
         # Proteksi Wipe Disk
         self.btn_wipe_disk.setEnabled(not is_sys)
