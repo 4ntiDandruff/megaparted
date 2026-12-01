@@ -40,7 +40,7 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap, QIcon, QPainterP
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGridLayout, QSplitter, QListWidget, QListWidgetItem, QLabel, QPushButton,
-    QDialog, QLineEdit, QComboBox, QSpinBox, QMessageBox,
+    QDialog, QLineEdit, QComboBox, QSpinBox, QSlider, QMessageBox,
     QProgressBar, QTextEdit, QFrame, QSizePolicy, QStyledItemDelegate, QStyle
 )
 
@@ -307,12 +307,59 @@ class HalsaDialog(QDialog):
                 background-color: #1F2024;
                 border: 1px solid #28292E;
                 border-radius: 8px;
-                padding: 9px 12px;
+                padding: 8px 12px;
                 color: #F1F2F4;
                 font-size: 13px;
             }
             QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
                 border: 1px solid #0284c7;
+            }
+            QComboBox::drop-down {
+                subcontrol-origin: padding;
+                subcontrol-position: top right;
+                width: 28px;
+                border-left: 1px solid #28292E;
+                border-top-right-radius: 8px;
+                border-bottom-right-radius: 8px;
+            }
+            QComboBox QAbstractItemView {
+                background-color: #17181B;
+                border: 1px solid #28292E;
+                border-radius: 8px;
+                selection-background-color: #26272B;
+                selection-color: #F1F2F4;
+                color: #D2D3D7;
+                padding: 4px;
+                outline: none;
+            }
+            QSpinBox::up-button, QSpinBox::down-button {
+                background-color: #26272B;
+                border: none;
+                width: 20px;
+            }
+            QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+                background-color: #32343B;
+            }
+            QSlider::groove:horizontal {
+                height: 6px;
+                background: #141518;
+                border: 1px solid #28292E;
+                border-radius: 3px;
+            }
+            QSlider::sub-page:horizontal {
+                background: #0284c7;
+                border-radius: 3px;
+            }
+            QSlider::handle:horizontal {
+                background: #F1F2F4;
+                border: 1px solid #28292E;
+                width: 16px;
+                height: 16px;
+                margin: -5px 0;
+                border-radius: 8px;
+            }
+            QSlider::handle:horizontal:hover {
+                background: #38bdf8;
             }
             QPushButton {
                 background-color: #26272B;
@@ -390,21 +437,46 @@ class FormatDialog(HalsaDialog):
 class CreatePartitionDialog(HalsaDialog):
     def __init__(self, free_data: dict, parent=None):
         super().__init__("Buat Partisi Baru di Free Space", parent)
-        self.setFixedWidth(420)
+        self.setFixedWidth(440)
         self.free_data = free_data
-        self.max_mb = int(free_data.get("size", 1048576) / (1024 * 1024))
+        self.max_mb = max(10, int(free_data.get("size", 1048576) / (1024 * 1024)))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
+        layout.setSpacing(14)
 
-        layout.addWidget(QLabel(f"Ruang Bebas Tersedia: <b style='color:#F1F2F4;'>{free_data.get('size_human', '')}</b>"))
+        layout.addWidget(QLabel(f"Ruang Bebas Tersedia: <b style='color:#F1F2F4;'>{free_data.get('size_human', '')}</b> ({self.max_mb:,} MB)"))
 
-        layout.addWidget(QLabel("Ukuran Partisi Baru (MB):"))
+        # Label Kapasitas & Live Human Readable Indicator
+        cap_header = QHBoxLayout()
+        cap_header.addWidget(QLabel("Ukuran Partisi Baru:"))
+        cap_header.addStretch()
+        self.lbl_human_val = QLabel(f"{free_data.get('size_human', '')}", self)
+        self.lbl_human_val.setStyleSheet("color: #38bdf8; font-weight: 700; font-size: 13px;")
+        cap_header.addWidget(self.lbl_human_val)
+        layout.addLayout(cap_header)
+
+        # Kontrol Sinkron Slider & SpinBox
+        spin_slider_box = QHBoxLayout()
+        spin_slider_box.setSpacing(12)
+
+        self.slider = QSlider(Qt.Orientation.Horizontal, self)
+        self.slider.setRange(10, self.max_mb)
+        self.slider.setValue(self.max_mb)
+
         self.size_spin = QSpinBox(self)
-        self.size_spin.setRange(10, max(10, self.max_mb))
-        self.size_spin.setValue(max(10, self.max_mb))
-        layout.addWidget(self.size_spin)
+        self.size_spin.setRange(10, self.max_mb)
+        self.size_spin.setValue(self.max_mb)
+        self.size_spin.setFixedWidth(120)
+        self.size_spin.setSuffix(" MB")
+
+        spin_slider_box.addWidget(self.slider, 1)
+        spin_slider_box.addWidget(self.size_spin)
+        layout.addLayout(spin_slider_box)
+
+        # Connect Sinkronisasi Slider & SpinBox
+        self.slider.valueChanged.connect(self._on_slider_changed)
+        self.size_spin.valueChanged.connect(self._on_spin_changed)
 
         layout.addWidget(QLabel("File System:"))
         self.fs_combo = QComboBox(self)
@@ -427,6 +499,18 @@ class CreatePartitionDialog(HalsaDialog):
         btn_box.addWidget(ok_btn)
         layout.addLayout(btn_box)
 
+    def _on_slider_changed(self, val):
+        self.size_spin.blockSignals(True)
+        self.size_spin.setValue(val)
+        self.size_spin.blockSignals(False)
+        self.lbl_human_val.setText(disk_engine.format_bytes(val * 1024 * 1024))
+
+    def _on_spin_changed(self, val):
+        self.slider.blockSignals(True)
+        self.slider.setValue(val)
+        self.slider.blockSignals(False)
+        self.lbl_human_val.setText(disk_engine.format_bytes(val * 1024 * 1024))
+
     def get_data(self):
         fs = self.fs_combo.currentText()
         lbl = self.label_edit.text().strip() or "PARTISI_BARU"
@@ -445,21 +529,44 @@ class CreatePartitionDialog(HalsaDialog):
 class ResizeDialog(HalsaDialog):
     def __init__(self, part_data: dict, parent=None):
         super().__init__(f"Resize Partition - {part_data['name']}", parent)
-        self.setFixedWidth(400)
+        self.setFixedWidth(440)
         self.part_data = part_data
-        curr_mb = int(part_data.get("size", 1048576) / (1024 * 1024))
+        curr_mb = max(20, int(part_data.get("size", 1048576) / (1024 * 1024)))
+        self.max_mb = curr_mb * 2
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
-        layout.setSpacing(16)
+        layout.setSpacing(14)
 
-        layout.addWidget(QLabel(f"Partisi: <b style='color:#F1F2F4;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')})"))
-        layout.addWidget(QLabel("Kapasitas Baru (MB):"))
+        layout.addWidget(QLabel(f"Partisi Terpilih: <b style='color:#F1F2F4;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')})"))
+
+        cap_header = QHBoxLayout()
+        cap_header.addWidget(QLabel("Target Kapasitas Baru:"))
+        cap_header.addStretch()
+        self.lbl_human_val = QLabel(f"{part_data.get('size_human', '')}", self)
+        self.lbl_human_val.setStyleSheet("color: #38bdf8; font-weight: 700; font-size: 13px;")
+        cap_header.addWidget(self.lbl_human_val)
+        layout.addLayout(cap_header)
+
+        spin_slider_box = QHBoxLayout()
+        spin_slider_box.setSpacing(12)
+
+        self.slider = QSlider(Qt.Orientation.Horizontal, self)
+        self.slider.setRange(20, self.max_mb)
+        self.slider.setValue(curr_mb)
 
         self.size_spin = QSpinBox(self)
-        self.size_spin.setRange(20, curr_mb * 2)
+        self.size_spin.setRange(20, self.max_mb)
         self.size_spin.setValue(curr_mb)
-        layout.addWidget(self.size_spin)
+        self.size_spin.setFixedWidth(120)
+        self.size_spin.setSuffix(" MB")
+
+        spin_slider_box.addWidget(self.slider, 1)
+        spin_slider_box.addWidget(self.size_spin)
+        layout.addLayout(spin_slider_box)
+
+        self.slider.valueChanged.connect(self._on_slider_changed)
+        self.size_spin.valueChanged.connect(self._on_spin_changed)
 
         btn_box = QHBoxLayout()
         btn_box.addStretch()
@@ -471,6 +578,18 @@ class ResizeDialog(HalsaDialog):
         btn_box.addWidget(cancel_btn)
         btn_box.addWidget(ok_btn)
         layout.addLayout(btn_box)
+
+    def _on_slider_changed(self, val):
+        self.size_spin.blockSignals(True)
+        self.size_spin.setValue(val)
+        self.size_spin.blockSignals(False)
+        self.lbl_human_val.setText(disk_engine.format_bytes(val * 1024 * 1024))
+
+    def _on_spin_changed(self, val):
+        self.slider.blockSignals(True)
+        self.slider.setValue(val)
+        self.slider.blockSignals(False)
+        self.lbl_human_val.setText(disk_engine.format_bytes(val * 1024 * 1024))
 
     def get_size_mb(self):
         return self.size_spin.value()
@@ -602,6 +721,40 @@ class MainWindow(QMainWindow):
                 background-color: #141518;
                 border-color: #1D1E22;
                 color: #555760;
+            }
+            /* GLOBAL TOOLTIP STYLING (HÄLSA MATTE) */
+            QToolTip {
+                background-color: #17181B;
+                color: #F1F2F4;
+                border: 1px solid #28292E;
+                border-radius: 6px;
+                padding: 6px 10px;
+                font-size: 12px;
+            }
+            /* GLOBAL QMESSAGEBOX STYLING (HÄLSA 2D FLAT) */
+            QMessageBox {
+                background-color: #17181B;
+                border: 1px solid #28292E;
+                border-radius: 16px;
+            }
+            QMessageBox QLabel {
+                color: #F1F2F4;
+                font-size: 13px;
+                min-width: 280px;
+            }
+            QMessageBox QPushButton {
+                background-color: #26272B;
+                border: 1px solid #28292E;
+                border-radius: 8px;
+                padding: 8px 18px;
+                color: #D2D3D7;
+                font-size: 13px;
+                font-weight: 600;
+                min-width: 75px;
+            }
+            QMessageBox QPushButton:hover {
+                background-color: #32343B;
+                color: #F1F2F4;
             }
         """)
 
@@ -944,20 +1097,45 @@ class MainWindow(QMainWindow):
 
         if is_sys:
             self.val_part_status.setText("<span style='color:#F29A86; font-weight:700;'>🔒 Dilindungi (Sistem Linux)</span>")
-            self.set_actions_state(format=False, create=False, resize=False, label=False, delete=False)
+            self.set_actions_state(format=False, create=False, resize=False, label=False, delete=False, reason="Partisi sistem operasi dilindungi demi keselamatan sistem")
         elif is_unalloc:
             self.val_part_status.setText("<span style='color:#38bdf8; font-weight:700;'>Ruang Kosong Siap Dibuat</span>")
-            self.set_actions_state(format=False, create=True, resize=False, label=False, delete=False)
+            self.set_actions_state(format=False, create=True, resize=False, label=False, delete=False, reason="Pilih partisi fisik yang sudah terformat untuk aksi ini")
         else:
             self.val_part_status.setText("<span style='color:#7FD19F; font-weight:700;'>Siap Dikelola</span>")
             self.set_actions_state(format=True, create=False, resize=True, label=True, delete=True)
 
-    def set_actions_state(self, format=False, create=False, resize=False, label=False, delete=False):
+    def set_actions_state(self, format=False, create=False, resize=False, label=False, delete=False, reason=""):
         self.btn_format.setEnabled(format)
         self.btn_create.setEnabled(create)
         self.btn_resize.setEnabled(resize)
         self.btn_label.setEnabled(label)
         self.btn_delete.setEnabled(delete)
+
+        if not format:
+            self.btn_format.setToolTip(reason or "Format tidak tersedia untuk partisi ini")
+        else:
+            self.btn_format.setToolTip("Format ulang partisi terpilih")
+
+        if not create:
+            self.btn_create.setToolTip(reason or "Hanya dapat membuat partisi baru di Free Space")
+        else:
+            self.btn_create.setToolTip("Buat partisi baru pada ruang bebas ini")
+
+        if not resize:
+            self.btn_resize.setToolTip(reason or "Resize tidak tersedia untuk partisi ini")
+        else:
+            self.btn_resize.setToolTip("Ubah kapasitas ukuran partisi terpilih")
+
+        if not label:
+            self.btn_label.setToolTip(reason or "Ganti label tidak tersedia")
+        else:
+            self.btn_label.setToolTip("Ganti nama label volume partisi ini")
+
+        if not delete:
+            self.btn_delete.setToolTip(reason or "Partisi tidak dapat dihapus")
+        else:
+            self.btn_delete.setToolTip("Hapus partisi terpilih dan kembalikan ke Free Space")
 
     # --- ACTION HANDLERS (QUEUED OPS) ---
     def on_format_clicked(self):
