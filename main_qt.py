@@ -4,7 +4,7 @@ MegaParted - Modern Linux Disk Utility
 Direct visual port of Megapass Hälsa Design System (jam.megapass.web.id)
 100% Native Linux PyQt6 GUI - Zero Browser, Zero Webview, Zero HTTP Server
 
-Design System Core Tokens (Ported from jam.megapass.web.id):
+Design System Core Tokens (2D Flat Matte Adaptation):
 - Colors:
   * ground:   #0F1012 (OLED Soft Dark Background)
   * frame:    #17181B (Sidebar / Inset Surface)
@@ -12,20 +12,23 @@ Design System Core Tokens (Ported from jam.megapass.web.id):
   * card-alt: #26272B (Hover / Interactive Surface)
   * line:     #28292E (Subtle Inset Border 1px)
   * line-2:   #383A42 (Hover Border 1px)
-  * lime:     #D6FF65 (Megapass Signature High-Visibility Accent)
-  * on-lime:  #222328 (High-Contrast Text on Lime)
+  * accent:   #0284c7 / #38bdf8 (Muted Sky Blue Accent)
+  * on-accent:#FFFFFF (Crisp White Contrast Text on Accent)
   * ink:      #F1F2F4 (Primary Text Crisp White)
   * muted:    #A3A4AA (Secondary Metadata Muted Gray)
   * bad:      #F29A86 (Danger / Warning Soft Coral Red)
   * bad-bg:   #2A1716 (Danger Button Background)
 - Geometry:
-  * Cards: Inset 1px line, generous rounded corners (20px)
-  * Button Action Bar: Large, high-visibility tactile action bar (tinggi 46px, tombol menonjol)
-  * Layout: Single consolidated viewport, tidak tumpuk-tumpuk, breathing room lega
+  * Cards: Inset 1px line, concentric rounded corners (outer 18px/16px -> inner 9px/8px)
+  * Action Bar: Tactile flat matte buttons with contextual tooltips
+  * Layout: Single consolidated viewport, zero overlap, breathing room lega
 """
 __version__ = "0.1.0"
-import sys
+import atexit
 import os
+import shutil
+import sys
+import tempfile
 
 if not os.environ.get("WAYLAND_DISPLAY") and os.path.exists(f"/run/user/{os.getuid()}/wayland-0"):
     os.environ["WAYLAND_DISPLAY"] = "wayland-0"
@@ -57,8 +60,19 @@ SVG_ICONS = {
     "tag": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>''',
     "refresh": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/></svg>''',
     "check": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>''',
-    "wipe": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>'''
+    "wipe": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>''',
+    "lock": '''<svg viewBox="0 0 24 24" fill="none" stroke="{color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'''
 }
+
+# Ikon arrow sementara untuk Qt StyleSheet QComboBox & QSpinBox (dibersihkan saat exit)
+_ICON_TMP_DIR = tempfile.mkdtemp(prefix="megaparted_ui_")
+atexit.register(lambda: shutil.rmtree(_ICON_TMP_DIR, ignore_errors=True))
+_CHEV_DOWN_SVG = os.path.join(_ICON_TMP_DIR, "chev_down.svg")
+_CHEV_UP_SVG = os.path.join(_ICON_TMP_DIR, "chev_up.svg")
+with open(_CHEV_DOWN_SVG, "w", encoding="utf-8") as _f:
+    _f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#A3A4AA" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>')
+with open(_CHEV_UP_SVG, "w", encoding="utf-8") as _f:
+    _f.write('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#A3A4AA" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>')
 
 def render_svg_icon(name: str, color: str = "#A3A4AA", size: int = 18) -> QIcon:
     raw_svg = SVG_ICONS.get(name, SVG_ICONS["disk"]).format(color=color)
@@ -142,18 +156,19 @@ class HalsaDriveDelegate(QStyledItemDelegate):
         icon_svg = render_svg_icon("usb" if is_usb else "disk", icon_color, 18)
         icon_svg.paint(painter, int(icon_cx - 9), int(icon_cy - 9), 18, 18)
 
-        # Text: Drive Node
+        # Text: Drive Node (ukur lebar aktual agar aman untuk NVME0N1 / MMCBLK0)
         text_x = rect.left() + 56
         f_title = QFont("Ubuntu Sans", 10, QFont.Weight.Bold)
         painter.setFont(f_title)
         painter.setPen(QColor("#F1F2F4" if is_selected else "#D2D3D7"))
-        painter.drawText(text_x, rect.top() + 24, f"{name}")
+        painter.drawText(text_x, rect.top() + 24, name)
+        name_w = painter.fontMetrics().horizontalAdvance(name)
 
-        # Text: Size Pill
+        # Text: Size Metadata
         f_size = QFont("Ubuntu Sans", 9, QFont.Weight.Medium)
         painter.setFont(f_size)
         painter.setPen(QColor("#38bdf8" if (is_selected and is_usb) else "#A3A4AA"))
-        painter.drawText(text_x + 65, rect.top() + 24, f"•  {size}")
+        painter.drawText(text_x + max(name_w + 10, 52), rect.top() + 24, f"-  {size}")
 
         # Text: Model Line
         f_sub = QFont("Ubuntu Sans", 9)
@@ -173,14 +188,80 @@ class HalsaPartitionBar(QWidget):
         super().__init__(parent)
         self.partitions = []
         self.selected_partition = None
-        self.setMinimumHeight(84)
+        self._segment_rects = []
+        self._legend_rects = []
+        self.setMinimumHeight(88)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)
+
+    def _compute_segment_widths(self, total_w: int, gap: int) -> list:
+        n = len(self.partitions)
+        if n == 0 or total_w <= 0:
+            return []
+        usable_w = max(total_w - gap * (n - 1), n * 14)
+        min_w = 18 if usable_w >= n * 24 else max(8, usable_w // n)
+        sizes = [max(p.get("size", 1), 1) for p in self.partitions]
+        total_bytes = sum(sizes)
+
+        raw = [max(min_w, (s / total_bytes) * usable_w) for s in sizes]
+        excess = sum(raw) - usable_w
+        if excess > 0:
+            adjustable = [max(0.0, rw - min_w) for rw in raw]
+            adj_sum = sum(adjustable)
+            if adj_sum > 0:
+                raw = [rw - excess * (adj / adj_sum) for rw, adj in zip(raw, adjustable)]
+
+        widths = [max(min_w, int(round(rw))) for rw in raw]
+        diff = usable_w - sum(widths)
+        if widths:
+            idx_max = max(range(len(widths)), key=lambda idx: widths[idx])
+            widths[idx_max] = max(min_w, widths[idx_max] + diff)
+        return widths
+
+    def _update_preferred_height(self):
+        w = max(self.width(), 540)
+        rows = self._build_legend_rows(w)
+        bar_y = 6
+        bar_h = 36
+        legend_top = bar_y + bar_h + 12
+        total_h = max(84, legend_top + max(1, len(rows)) * 22 + 4)
+        if self.minimumHeight() != total_h:
+            self.setMinimumHeight(total_h)
+            self.updateGeometry()
+
+    def _build_legend_rows(self, max_w: int) -> list:
+        f_lbl = QFont("Ubuntu Sans", 9, QFont.Weight.Bold)
+        fm = self.fontMetrics() if self.font() else None
+        rows = []
+        cur_row = []
+        cur_x = 0
+        item_gap = 18
+
+        for p in self.partitions:
+            name_text = p.get("name", "Part")
+            size_text = p.get("size_human", "")
+            label_str = f"{name_text} - {size_text}"
+            text_w = len(label_str) * 7 if fm is None else fm.horizontalAdvance(label_str) + 12
+            chip_w = 14 + text_w + 6
+            if cur_row and cur_x + chip_w > max_w:
+                rows.append(cur_row)
+                cur_row = []
+                cur_x = 0
+            cur_row.append((p, label_str, chip_w))
+            cur_x += chip_w + item_gap
+        if cur_row:
+            rows.append(cur_row)
+        return rows
 
     def set_layout(self, partitions: list, selected=None):
         self.partitions = partitions or []
         self.selected_partition = selected if selected in self.partitions else (self.partitions[0] if self.partitions else None)
+        self._update_preferred_height()
         self.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._update_preferred_height()
 
     def select_partition(self, part):
         self.selected_partition = part
@@ -191,32 +272,29 @@ class HalsaPartitionBar(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
         w = self.width()
-        bar_h = 36 # Tinggi balok partisi
+        bar_h = 36
         bar_y = 6
         gap = 5
+        self._segment_rects = []
+        self._legend_rects = []
 
         if not self.partitions:
             bg_path = QPainterPath()
             bg_path.addRoundedRect(QRectF(0, bar_y, w, bar_h), 10, 10)
             painter.fillPath(bg_path, QColor("#17181B"))
+            painter.setPen(QPen(QColor("#28292E"), 1.0))
+            painter.drawPath(bg_path)
             painter.setPen(QColor("#A3A4AA"))
             painter.setFont(QFont("Ubuntu Sans", 10))
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Tidak ada data partisi pada drive ini")
+            painter.drawText(QRectF(0, bar_y, w, bar_h), Qt.AlignmentFlag.AlignCenter, "Tidak ada data partisi pada drive ini")
             return
 
-        total_bytes = sum(max(p.get("size", 1), 1) for p in self.partitions)
-        usable_w = w - (gap * (len(self.partitions) - 1))
+        widths = self._compute_segment_widths(w, gap)
         current_x = 0
 
-        for i, p in enumerate(self.partitions):
-            p_size = max(p.get("size", 1), 1)
-            p_w = int((p_size / total_bytes) * usable_w)
-            if i == len(self.partitions) - 1:
-                p_w = w - current_x
-            if p_w <= 0:
-                continue
-
+        for i, (p, p_w) in enumerate(zip(self.partitions, widths)):
             rect = QRectF(current_x, bar_y, p_w, bar_h)
+            self._segment_rects.append((rect, p))
             is_unalloc = p.get("is_unallocated", False)
             is_sel = (self.selected_partition == p)
 
@@ -227,16 +305,18 @@ class HalsaPartitionBar(QWidget):
             seg_path.addRoundedRect(rect, 7, 7)
 
             painter.save()
+            painter.setClipPath(seg_path)
             painter.fillPath(seg_path, base_col)
 
-            # Pola arsir unallocated
+            # Pola arsir unallocated di dalam clip region
             if is_unalloc:
                 hatch_pen = QPen(QColor("#28292E"), 1.25)
                 painter.setPen(hatch_pen)
                 for step in range(-bar_h, int(p_w) + bar_h, 8):
                     painter.drawLine(int(current_x + step), bar_y, int(current_x + step + bar_h), bar_y + bar_h)
+            painter.restore()
 
-            # Border seleksi Halsa (Lime Glow / White Contour)
+            # Border seleksi 2D Flat Kontras
             if is_sel:
                 painter.setPen(QPen(QColor("#38bdf8"), 1.5))
                 painter.drawPath(seg_path)
@@ -244,46 +324,46 @@ class HalsaPartitionBar(QWidget):
                 painter.setPen(QPen(QColor("#28292E"), 1.0))
                 painter.drawPath(seg_path)
 
-            # Dot & Label Legend di bawah balok
-            name_text = p.get("name", "Part")
-            size_text = p.get("size_human", "")
-            
-            dot_color = QColor("#38bdf8") if is_sel else (base_col if not is_unalloc else QColor("#A3A4AA"))
-            painter.setBrush(dot_color)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawEllipse(QPoint(int(current_x + 5), bar_y + bar_h + 16), 4, 4)
-
-            f_lbl = QFont("Ubuntu Sans", 9, QFont.Weight.Bold if is_sel else QFont.Weight.Medium)
-            painter.setFont(f_lbl)
-            painter.setPen(QColor("#F1F2F4" if is_sel else "#A3A4AA"))
-            label_w = max(p_w, 110)
-            painter.drawText(QRectF(current_x + 15, bar_y + bar_h + 7, label_w, 18),
-                             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                             f"{name_text}  •  {size_text}")
-
-            painter.restore()
             current_x += p_w + gap
+
+        # Render Legend Chips Rapih Anti-Tumpuk di Bawah Balok
+        rows = self._build_legend_rows(w)
+        legend_y = bar_y + bar_h + 12
+        item_gap = 18
+
+        for row_idx, row in enumerate(rows):
+            lx = 2
+            ly = legend_y + row_idx * 22
+            for p, label_str, chip_w in row:
+                is_unalloc = p.get("is_unallocated", False)
+                is_sel = (self.selected_partition == p)
+                fs = p.get("fstype", "")
+                base_col = QColor(get_fs_color(fs, is_unalloc))
+                dot_color = QColor("#38bdf8") if is_sel else (base_col if not is_unalloc else QColor("#A3A4AA"))
+
+                painter.setBrush(dot_color)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawEllipse(QPoint(int(lx + 4), int(ly + 9)), 4, 4)
+
+                f_lbl = QFont("Ubuntu Sans", 9, QFont.Weight.Bold if is_sel else QFont.Weight.Medium)
+                painter.setFont(f_lbl)
+                painter.setPen(QColor("#F1F2F4" if is_sel else "#A3A4AA"))
+                chip_rect = QRectF(lx, ly, chip_w, 18)
+                painter.drawText(QRectF(lx + 14, ly, chip_w - 14, 18),
+                                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                                 label_str)
+                self._legend_rects.append((chip_rect, p))
+                lx += chip_w + item_gap
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton and self.partitions:
-            w = self.width()
-            gap = 5
-            total_bytes = sum(max(p.get("size", 1), 1) for p in self.partitions)
-            usable_w = w - (gap * (len(self.partitions) - 1))
-            current_x = 0
-            x_click = event.pos().x()
-
-            for i, p in enumerate(self.partitions):
-                p_size = max(p.get("size", 1), 1)
-                p_w = int((p_size / total_bytes) * usable_w)
-                if i == len(self.partitions) - 1:
-                    p_w = w - current_x
-                if current_x <= x_click <= current_x + p_w:
+            pos = event.position()
+            for rect, p in self._segment_rects + self._legend_rects:
+                if rect.contains(pos):
                     self.selected_partition = p
                     self.update()
                     self.partitionSelected.emit(p)
-                    break
-                current_x += p_w + gap
+                    return
 
 
 # --- DIALOG-DIALOG OPERASI NATIVE (FORMAT, RESIZE, LABEL, CREATE) ---
@@ -291,38 +371,46 @@ class HalsaDialog(QDialog):
     def __init__(self, title: str, parent=None):
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setStyleSheet("""
-            QDialog {
+        self.setStyleSheet(f"""
+            QDialog {{
                 background-color: #17181B;
                 color: #F1F2F4;
                 font-family: 'Ubuntu Sans', 'IBM Plex Sans', sans-serif;
                 border: 1px solid #28292E;
                 border-radius: 16px;
-            }
-            QLabel {
+            }}
+            QLabel {{
                 color: #A3A4AA;
                 font-size: 13px;
-            }
-            QLineEdit, QComboBox, QSpinBox {
+            }}
+            QLineEdit, QComboBox, QSpinBox {{
                 background-color: #1F2024;
                 border: 1px solid #28292E;
                 border-radius: 8px;
                 padding: 8px 12px;
                 color: #F1F2F4;
                 font-size: 13px;
-            }
-            QLineEdit:focus, QComboBox:focus, QSpinBox:focus {
+            }}
+            QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{
                 border: 1px solid #0284c7;
-            }
-            QComboBox::drop-down {
-                subcontrol-origin: padding;
+            }}
+            QComboBox {{
+                padding-right: 32px;
+            }}
+            QComboBox::drop-down {{
+                subcontrol-origin: border;
                 subcontrol-position: top right;
                 width: 28px;
                 border-left: 1px solid #28292E;
                 border-top-right-radius: 8px;
                 border-bottom-right-radius: 8px;
-            }
-            QComboBox QAbstractItemView {
+            }}
+            QComboBox::down-arrow {{
+                image: url({_CHEV_DOWN_SVG});
+                width: 12px;
+                height: 12px;
+            }}
+            QComboBox QAbstractItemView {{
                 background-color: #17181B;
                 border: 1px solid #28292E;
                 border-radius: 8px;
@@ -331,37 +419,61 @@ class HalsaDialog(QDialog):
                 color: #D2D3D7;
                 padding: 4px;
                 outline: none;
-            }
-            QSpinBox::up-button, QSpinBox::down-button {
+            }}
+            QSpinBox {{
+                padding-right: 26px;
+            }}
+            QSpinBox::up-button {{
+                subcontrol-origin: border;
+                subcontrol-position: top right;
+                width: 22px;
                 background-color: #26272B;
-                border: none;
-                width: 20px;
-            }
-            QSpinBox::up-button:hover, QSpinBox::down-button:hover {
+                border-left: 1px solid #28292E;
+                border-top-right-radius: 7px;
+            }}
+            QSpinBox::down-button {{
+                subcontrol-origin: border;
+                subcontrol-position: bottom right;
+                width: 22px;
+                background-color: #26272B;
+                border-left: 1px solid #28292E;
+                border-bottom-right-radius: 7px;
+            }}
+            QSpinBox::up-button:hover, QSpinBox::down-button:hover {{
                 background-color: #32343B;
-            }
-            QSlider::groove:horizontal {
+            }}
+            QSpinBox::up-arrow {{
+                image: url({_CHEV_UP_SVG});
+                width: 10px;
+                height: 10px;
+            }}
+            QSpinBox::down-arrow {{
+                image: url({_CHEV_DOWN_SVG});
+                width: 10px;
+                height: 10px;
+            }}
+            QSlider::groove:horizontal {{
                 height: 6px;
                 background: #141518;
                 border: 1px solid #28292E;
                 border-radius: 3px;
-            }
-            QSlider::sub-page:horizontal {
+            }}
+            QSlider::sub-page:horizontal {{
                 background: #0284c7;
                 border-radius: 3px;
-            }
-            QSlider::handle:horizontal {
+            }}
+            QSlider::handle:horizontal {{
                 background: #F1F2F4;
                 border: 1px solid #28292E;
                 width: 16px;
                 height: 16px;
                 margin: -5px 0;
                 border-radius: 8px;
-            }
-            QSlider::handle:horizontal:hover {
+            }}
+            QSlider::handle:horizontal:hover {{
                 background: #38bdf8;
-            }
-            QPushButton {
+            }}
+            QPushButton {{
                 background-color: #26272B;
                 border: 1px solid #28292E;
                 border-radius: 8px;
@@ -369,21 +481,21 @@ class HalsaDialog(QDialog):
                 color: #D2D3D7;
                 font-size: 13px;
                 font-weight: 600;
-            }
-            QPushButton:hover {
+            }}
+            QPushButton:hover {{
                 background-color: #32343B;
                 color: #F1F2F4;
-            }
-            QPushButton#primaryBtn {
+            }}
+            QPushButton#primaryBtn {{
                 background-color: #0284c7;
                 border: 1px solid #0369a1;
                 border-radius: 8px;
-                color: #222328;
+                color: #FFFFFF;
                 font-weight: 700;
-            }
-            QPushButton#primaryBtn:hover {
+            }}
+            QPushButton#primaryBtn:hover {{
                 background-color: #0369a1;
-            }
+            }}
         """)
 
 class FormatDialog(HalsaDialog):
@@ -467,7 +579,7 @@ class CreatePartitionDialog(HalsaDialog):
         self.size_spin = QSpinBox(self)
         self.size_spin.setRange(10, self.max_mb)
         self.size_spin.setValue(self.max_mb)
-        self.size_spin.setFixedWidth(120)
+        self.size_spin.setFixedWidth(140)
         self.size_spin.setSuffix(" MB")
 
         spin_slider_box.addWidget(self.slider, 1)
@@ -558,7 +670,7 @@ class ResizeDialog(HalsaDialog):
         self.size_spin = QSpinBox(self)
         self.size_spin.setRange(20, self.max_mb)
         self.size_spin.setValue(curr_mb)
-        self.size_spin.setFixedWidth(120)
+        self.size_spin.setFixedWidth(140)
         self.size_spin.setSuffix(" MB")
 
         spin_slider_box.addWidget(self.slider, 1)
@@ -654,9 +766,11 @@ class MainWindow(QMainWindow):
             QListWidget#driveList {
                 background-color: #0F1012;
                 border: none;
-                border-right: 1px solid #1D1E22;
                 outline: none;
-                padding: 8px 6px;
+                padding: 6px 4px;
+            }
+            QSplitter::handle {
+                background-color: #1D1E22;
             }
             /* HALSA CARD SURFACES */
             QFrame.halsaCard {
@@ -784,16 +898,21 @@ class MainWindow(QMainWindow):
         lbl_app = QLabel("<b>MegaParted</b>", sidebar)
         lbl_app.setStyleSheet("font-size: 16px; color: #F1F2F4; font-weight: 800; letter-spacing: 0.5px;")
         
-        btn_refresh = QPushButton(sidebar)
-        btn_refresh.setIcon(render_svg_icon("refresh", "#A3A4AA", 14))
-        btn_refresh.setFixedSize(32, 32)
-        btn_refresh.setToolTip("Pindai Ulang Drive")
-        btn_refresh.setStyleSheet("background: #17181B; border: 1px solid #28292E; border-radius: 8px;")
-        btn_refresh.clicked.connect(self.refresh_disks)
+        self.btn_refresh = QPushButton(sidebar)
+        self.btn_refresh.setIcon(render_svg_icon("refresh", "#A3A4AA", 15))
+        self.btn_refresh.setIconSize(QSize(15, 15))
+        self.btn_refresh.setFixedSize(36, 36)
+        self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_refresh.setToolTip("Pindai Ulang Drive")
+        self.btn_refresh.setStyleSheet("""
+            QPushButton { background-color: #17181B; border: 1px solid #28292E; border-radius: 8px; }
+            QPushButton:hover { background-color: #26272B; border-color: #383A42; }
+        """)
+        self.btn_refresh.clicked.connect(self.refresh_disks)
         
         brand_box.addWidget(lbl_app)
         brand_box.addStretch()
-        brand_box.addWidget(btn_refresh)
+        brand_box.addWidget(self.btn_refresh)
         sb_layout.addLayout(brand_box)
 
         # Eyebrow Section
@@ -812,18 +931,20 @@ class MainWindow(QMainWindow):
 
         # Pending Queue Box (Island)
         self.queue_card = QFrame(sidebar)
-        self.queue_card.setStyleSheet("background-color: #17181B; border: 1px solid #28292E; border-radius: 16px; padding: 12px;")
+        self.queue_card.setObjectName("queueCard")
+        self.queue_card.setStyleSheet("QFrame#queueCard { background-color: #17181B; border: 1px solid #28292E; border-radius: 16px; }")
         q_layout = QVBoxLayout(self.queue_card)
-        q_layout.setContentsMargins(6, 6, 6, 6)
-        q_layout.setSpacing(8)
+        q_layout.setContentsMargins(14, 14, 14, 14)
+        q_layout.setSpacing(10)
 
         self.lbl_queue_status = QLabel("0 Operasi Menunggu", self.queue_card)
         self.lbl_queue_status.setStyleSheet("color: #A3A4AA; font-size: 12px; font-weight: 600;")
         q_layout.addWidget(self.lbl_queue_status)
 
-        self.btn_apply = QPushButton("Terapkan Operasi", self.queue_card)
+        self.btn_apply = QPushButton(" Terapkan Operasi", self.queue_card)
         self.btn_apply.setObjectName("primaryAction")
-        self.btn_apply.setIcon(render_svg_icon("check", "#FFFFFF", 15))
+        self.btn_apply.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_apply.setIcon(render_svg_icon("check", "#555760", 15))
         self.btn_apply.setEnabled(False)
         self.btn_apply.clicked.connect(self.on_apply_operations)
         q_layout.addWidget(self.btn_apply)
@@ -863,9 +984,10 @@ class MainWindow(QMainWindow):
 
         dh_layout.addStretch()
 
-        self.btn_wipe_disk = QPushButton("Wipe Drive", self.card_drive_header)
+        self.btn_wipe_disk = QPushButton(" Wipe Drive", self.card_drive_header)
         self.btn_wipe_disk.setObjectName("dangerAction")
-        self.btn_wipe_disk.setIcon(render_svg_icon("wipe", "#F29A86", 14))
+        self.btn_wipe_disk.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_wipe_disk.setIcon(render_svg_icon("wipe", "#F29A86", 16))
         self.btn_wipe_disk.clicked.connect(self.on_wipe_disk_clicked)
         dh_layout.addWidget(self.btn_wipe_disk)
 
@@ -898,33 +1020,38 @@ class MainWindow(QMainWindow):
         act_box = QHBoxLayout()
         act_box.setSpacing(10)
 
-        self.btn_format = QPushButton("  Format Partisi", self.card_main_workspace)
+        self.btn_format = QPushButton(" Format Partisi", self.card_main_workspace)
         self.btn_format.setProperty("class", "halsaActionBtn")
         self.btn_format.setIcon(render_svg_icon("format", "#D2D3D7", 16))
+        self.btn_format.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_format.clicked.connect(self.on_format_clicked)
         act_box.addWidget(self.btn_format)
 
-        self.btn_create = QPushButton("  Partisi Baru", self.card_main_workspace)
+        self.btn_create = QPushButton(" Partisi Baru", self.card_main_workspace)
         self.btn_create.setProperty("class", "halsaActionBtn")
         self.btn_create.setIcon(render_svg_icon("plus", "#D2D3D7", 16))
+        self.btn_create.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_create.clicked.connect(self.on_create_clicked)
         act_box.addWidget(self.btn_create)
 
-        self.btn_resize = QPushButton("  Resize", self.card_main_workspace)
+        self.btn_resize = QPushButton(" Resize", self.card_main_workspace)
         self.btn_resize.setProperty("class", "halsaActionBtn")
         self.btn_resize.setIcon(render_svg_icon("resize", "#D2D3D7", 16))
+        self.btn_resize.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_resize.clicked.connect(self.on_resize_clicked)
         act_box.addWidget(self.btn_resize)
 
-        self.btn_label = QPushButton("  Ganti Label", self.card_main_workspace)
+        self.btn_label = QPushButton(" Ganti Label", self.card_main_workspace)
         self.btn_label.setProperty("class", "halsaActionBtn")
         self.btn_label.setIcon(render_svg_icon("tag", "#D2D3D7", 16))
+        self.btn_label.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_label.clicked.connect(self.on_label_clicked)
         act_box.addWidget(self.btn_label)
 
-        self.btn_delete = QPushButton("  Hapus", self.card_main_workspace)
+        self.btn_delete = QPushButton(" Hapus", self.card_main_workspace)
         self.btn_delete.setObjectName("dangerAction")
         self.btn_delete.setIcon(render_svg_icon("trash", "#F29A86", 16))
+        self.btn_delete.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_delete.clicked.connect(self.on_delete_clicked)
         act_box.addWidget(self.btn_delete)
 
@@ -1049,10 +1176,12 @@ class MainWindow(QMainWindow):
         self.lbl_drive_name.setText(f"{model} ({size})")
         
         type_badge = "Removable USB Storage" if is_usb else ("Protected System OS" if is_sys else "Internal Physical Drive")
-        self.lbl_drive_meta.setText(f"/dev/{name}  •  {pttype} Partition Table  •  {type_badge}")
+        self.lbl_drive_meta.setText(f"/dev/{name}  -  {pttype} Partition Table  -  {type_badge}")
 
-        # Proteksi Wipe Disk
+        # Proteksi Wipe Disk + Sinkron Warna Ikon + Tooltip
         self.btn_wipe_disk.setEnabled(not is_sys)
+        self.btn_wipe_disk.setIcon(render_svg_icon("wipe", "#555760" if is_sys else "#F29A86", 16))
+        self.btn_wipe_disk.setToolTip("Drive sistem operasi dilindungi dari Wipe" if is_sys else "Hapus total tabel partisi pada drive ini")
 
         # Update Layout Balok Partisi
         layout_parts = disk_data.get("layout", []) or disk_data.get("partitions", [])
@@ -1096,7 +1225,7 @@ class MainWindow(QMainWindow):
         self.val_part_mount.setText(f"{mounts}")
 
         if is_sys:
-            self.val_part_status.setText("<span style='color:#F29A86; font-weight:700;'>🔒 Dilindungi (Sistem Linux)</span>")
+            self.val_part_status.setText("<span style='color:#F29A86; font-weight:700;'>Dilindungi (Sistem Linux)</span>")
             self.set_actions_state(format=False, create=False, resize=False, label=False, delete=False, reason="Partisi sistem operasi dilindungi demi keselamatan sistem")
         elif is_unalloc:
             self.val_part_status.setText("<span style='color:#38bdf8; font-weight:700;'>Ruang Kosong Siap Dibuat</span>")
@@ -1111,6 +1240,12 @@ class MainWindow(QMainWindow):
         self.btn_resize.setEnabled(resize)
         self.btn_label.setEnabled(label)
         self.btn_delete.setEnabled(delete)
+
+        self.btn_format.setIcon(render_svg_icon("format", "#D2D3D7" if format else "#4C4E56", 16))
+        self.btn_create.setIcon(render_svg_icon("plus", "#D2D3D7" if create else "#4C4E56", 16))
+        self.btn_resize.setIcon(render_svg_icon("resize", "#D2D3D7" if resize else "#4C4E56", 16))
+        self.btn_label.setIcon(render_svg_icon("tag", "#D2D3D7" if label else "#4C4E56", 16))
+        self.btn_delete.setIcon(render_svg_icon("trash", "#F29A86" if delete else "#555760", 16))
 
         if not format:
             self.btn_format.setToolTip(reason or "Format tidak tersedia untuk partisi ini")
@@ -1237,10 +1372,11 @@ class MainWindow(QMainWindow):
         count = len(self.pending_ops)
         self.lbl_queue_status.setText(f"{count} Operasi Menunggu")
         self.btn_apply.setEnabled(count > 0)
+        self.btn_apply.setIcon(render_svg_icon("check", "#FFFFFF" if count > 0 else "#555760", 15))
         if count > 0:
-            self.btn_apply.setText(f"Terapkan ({count}) Perubahan")
+            self.btn_apply.setText(f" Terapkan ({count}) Perubahan")
         else:
-            self.btn_apply.setText("Terapkan Operasi")
+            self.btn_apply.setText(" Terapkan Operasi")
 
     def on_apply_operations(self):
         if not self.pending_ops:
