@@ -641,16 +641,27 @@ class CreatePartitionDialog(HalsaDialog):
 class ResizeDialog(HalsaDialog):
     def __init__(self, part_data: dict, parent=None):
         super().__init__(f"Resize Partition - {part_data['name']}", parent)
-        self.setFixedWidth(440)
+        self.setFixedWidth(460)
         self.part_data = part_data
-        curr_mb = max(20, int(part_data.get("size", 1048576) / (1024 * 1024)))
-        self.max_mb = curr_mb * 2
+        bounds = disk_engine.get_resize_bounds(part_data)
+        self.min_mb = bounds["min_mb"]
+        self.max_mb = bounds["max_mb"]
+        self.curr_mb = bounds["curr_mb"]
+        used_b = bounds["used_bytes"]
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 24, 24, 24)
         layout.setSpacing(14)
 
-        layout.addWidget(QLabel(f"Partisi Terpilih: <b style='color:#F1F2F4;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')})"))
+        fs_label = (bounds["fstype"] or "raw").upper()
+        used_str = disk_engine.format_bytes(used_b) if used_b is not None else "Tidak diketahui"
+        layout.addWidget(QLabel(
+            f"Partisi: <b style='color:#F1F2F4;'>/dev/{part_data['name']}</b> ({part_data.get('size_human', '')} - {fs_label})"
+        ))
+        layout.addWidget(QLabel(
+            f"Data Terpakai: <b style='color:#F1F2F4;'>{used_str}</b>  |  "
+            f"Batas Aman: <b style='color:#38bdf8;'>{self.min_mb:,} MB - {self.max_mb:,} MB</b>"
+        ))
 
         cap_header = QHBoxLayout()
         cap_header.addWidget(QLabel("Target Kapasitas Baru:"))
@@ -664,14 +675,16 @@ class ResizeDialog(HalsaDialog):
         spin_slider_box.setSpacing(12)
 
         self.slider = QSlider(Qt.Orientation.Horizontal, self)
-        self.slider.setRange(20, self.max_mb)
-        self.slider.setValue(curr_mb)
+        self.slider.setRange(self.min_mb, self.max_mb)
+        self.slider.setValue(self.curr_mb)
+        self.slider.setEnabled(self.max_mb > self.min_mb)
 
         self.size_spin = QSpinBox(self)
-        self.size_spin.setRange(20, self.max_mb)
-        self.size_spin.setValue(curr_mb)
-        self.size_spin.setFixedWidth(140)
+        self.size_spin.setRange(self.min_mb, self.max_mb)
+        self.size_spin.setValue(self.curr_mb)
+        self.size_spin.setFixedWidth(148)
         self.size_spin.setSuffix(" MB")
+        self.size_spin.setEnabled(self.max_mb > self.min_mb)
 
         spin_slider_box.addWidget(self.slider, 1)
         spin_slider_box.addWidget(self.size_spin)
@@ -686,6 +699,7 @@ class ResizeDialog(HalsaDialog):
         cancel_btn.clicked.connect(self.reject)
         ok_btn = QPushButton("Tambah ke Antrean", self)
         ok_btn.setObjectName("primaryBtn")
+        ok_btn.setEnabled(self.max_mb > self.min_mb)
         ok_btn.clicked.connect(self.accept)
         btn_box.addWidget(cancel_btn)
         btn_box.addWidget(ok_btn)
@@ -1231,10 +1245,13 @@ class MainWindow(QMainWindow):
             self.val_part_status.setText("<span style='color:#38bdf8; font-weight:700;'>Ruang Kosong Siap Dibuat</span>")
             self.set_actions_state(format=False, create=True, resize=False, label=False, delete=False, reason="Pilih partisi fisik yang sudah terformat untuk aksi ini")
         else:
+            fs_lower = (part_data.get("fstype") or "").lower()
+            can_resize = fs_lower in disk_engine.SUPPORTED_RESIZE_FS
             self.val_part_status.setText("<span style='color:#7FD19F; font-weight:700;'>Siap Dikelola</span>")
-            self.set_actions_state(format=True, create=False, resize=True, label=True, delete=True)
+            resize_reason = "" if can_resize else f"Resize aman hanya mendukung EXT2/3/4 & NTFS (bukan {fs_lower.upper() or 'RAW'})"
+            self.set_actions_state(format=True, create=False, resize=can_resize, label=True, delete=True, resize_reason=resize_reason)
 
-    def set_actions_state(self, format=False, create=False, resize=False, label=False, delete=False, reason=""):
+    def set_actions_state(self, format=False, create=False, resize=False, label=False, delete=False, reason="", resize_reason=""):
         self.btn_format.setEnabled(format)
         self.btn_create.setEnabled(create)
         self.btn_resize.setEnabled(resize)
@@ -1258,7 +1275,7 @@ class MainWindow(QMainWindow):
             self.btn_create.setToolTip("Buat partisi baru pada ruang bebas ini")
 
         if not resize:
-            self.btn_resize.setToolTip(reason or "Resize tidak tersedia untuk partisi ini")
+            self.btn_resize.setToolTip(resize_reason or reason or "Resize tidak tersedia untuk partisi ini")
         else:
             self.btn_resize.setToolTip("Ubah kapasitas ukuran partisi terpilih")
 
@@ -1299,6 +1316,7 @@ class MainWindow(QMainWindow):
                 "desc": f"Buat partisi {res['sizeMb']} MB di {self.selected_disk['name']} ({res['fsType'].upper()})",
                 "disk": self.selected_disk["name"],
                 "startB": self.selected_part.get("start_b", 0),
+                "maxEndB": self.selected_part.get("end_b"),
                 "sizeMb": res["sizeMb"],
                 "fsType": res["fsType"],
                 "label": res["label"]
@@ -1311,9 +1329,11 @@ class MainWindow(QMainWindow):
         dlg = ResizeDialog(self.selected_part, self)
         if dlg.exec():
             new_mb = dlg.get_size_mb()
+            if new_mb == dlg.curr_mb:
+                return
             self.pending_ops.append({
                 "type": "resize",
-                "desc": f"Resize /dev/{self.selected_part['name']} menjadi {new_mb} MB",
+                "desc": f"Resize /dev/{self.selected_part['name']} dari {dlg.curr_mb} MB ke {new_mb} MB",
                 "disk": self.selected_disk["name"],
                 "partition": self.selected_part["name"],
                 "newSizeMb": new_mb
@@ -1458,7 +1478,7 @@ class MainWindow(QMainWindow):
                 if op_type == "format":
                     msg = disk_engine.format_partition_task(op["device"], op["fsType"], op["label"])
                 elif op_type == "create":
-                    msg = disk_engine.create_partition_task(op["disk"], op["startB"], op["sizeMb"], op["fsType"], op["label"])
+                    msg = disk_engine.create_partition_task(op["disk"], op["startB"], op["sizeMb"], op["fsType"], op["label"], op.get("maxEndB"))
                 elif op_type == "resize":
                     msg = disk_engine.resize_partition_task(op["disk"], op["partition"], op["newSizeMb"])
                 elif op_type == "label":
