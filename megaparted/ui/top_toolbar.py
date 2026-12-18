@@ -1,9 +1,9 @@
-"""AOMEI-style top action toolbar (Apply, Undo, Redo, Discard, Refresh, Quick Tools)."""
+"""AOMEI-style top action toolbar and inline privilege/notice status banners."""
 
 from __future__ import annotations
 
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from megaparted.ui.icons import icon_size, make_icon
 from megaparted.ui.theme import PALETTE
@@ -29,53 +29,37 @@ class TopToolbar(QFrame):
         layout.setSpacing(8)
 
         self.btn_apply = self._btn("Apply", "apply", "#FFFFFF", "primaryBtn")
-        self.btn_apply.setMinimumHeight(44)
-        self.btn_apply.clicked.connect(self.applyClicked.emit)
-        layout.addWidget(self.btn_apply)
-
         self.btn_undo = self._btn("Undo", "undo")
-        self.btn_undo.setMinimumHeight(44)
-        self.btn_undo.clicked.connect(self.undoClicked.emit)
-        layout.addWidget(self.btn_undo)
-
         self.btn_redo = self._btn("Redo", "redo")
-        self.btn_redo.setMinimumHeight(44)
-        self.btn_redo.clicked.connect(self.redoClicked.emit)
-        layout.addWidget(self.btn_redo)
-
         self.btn_discard = self._btn("Discard", "discard")
-        self.btn_discard.setMinimumHeight(44)
-        self.btn_discard.clicked.connect(self.discardClicked.emit)
-        layout.addWidget(self.btn_discard)
-
         self.btn_refresh = self._btn("Refresh", "refresh")
-        self.btn_refresh.setMinimumHeight(44)
-        self.btn_refresh.clicked.connect(self.refreshClicked.emit)
-        layout.addWidget(self.btn_refresh)
+        self.btn_health = self._btn("Disk Health", "health", PALETTE["success"])
+        self.btn_surface = self._btn("Surface Test", "surface", PALETTE["accent"])
+        self.btn_check = self._btn("Check Partition", "check", PALETTE["accent"])
+
+        for b, sig in (
+            (self.btn_apply, self.applyClicked),
+            (self.btn_undo, self.undoClicked),
+            (self.btn_redo, self.redoClicked),
+            (self.btn_discard, self.discardClicked),
+            (self.btn_refresh, self.refreshClicked),
+        ):
+            b.clicked.connect(sig.emit)
+            layout.addWidget(b)
 
         layout.addSpacing(12)
-
-        self.btn_health = self._btn("Disk Health", "health", PALETTE["success"])
-        self.btn_health.setMinimumHeight(44)
-        self.btn_health.clicked.connect(self.healthClicked.emit)
-        layout.addWidget(self.btn_health)
-
-        self.btn_surface = self._btn("Surface Test", "surface", PALETTE["accent"])
-        self.btn_surface.setMinimumHeight(44)
-        self.btn_surface.clicked.connect(self.surfaceClicked.emit)
-        layout.addWidget(self.btn_surface)
-
-        self.btn_check = self._btn("Check Partition", "check", PALETTE["accent"])
-        self.btn_check.setMinimumHeight(44)
-        self.btn_check.clicked.connect(self.checkClicked.emit)
-        layout.addWidget(self.btn_check)
+        for b, sig in (
+            (self.btn_health, self.healthClicked),
+            (self.btn_surface, self.surfaceClicked),
+            (self.btn_check, self.checkClicked),
+        ):
+            b.clicked.connect(sig.emit)
+            layout.addWidget(b)
 
         layout.addStretch(1)
-
         self.lbl_status = QLabel("Ready")
         self.lbl_status.setObjectName("mutedLabel")
         layout.addWidget(self.lbl_status)
-
         self.update_state(pending_count=0, can_undo=False, can_redo=False, busy=False)
 
     def _btn(
@@ -84,6 +68,7 @@ class TopToolbar(QFrame):
         btn = QPushButton(f" {text}")
         if obj_name:
             btn.setObjectName(obj_name)
+        btn.setMinimumHeight(44)
         btn.setIcon(make_icon(icon_name, color, 18))
         btn.setIconSize(icon_size(18))
         return btn
@@ -110,3 +95,65 @@ class TopToolbar(QFrame):
         self.btn_check.setEnabled(not busy and has_part)
         if status_text:
             self.lbl_status.setText(status_text)
+
+
+class StatusBannerArea(QWidget):
+    """Inline privilege warning banner (with pkexec fallback) and dismissible notice bar."""
+
+    pkexecRequested = pyqtSignal()
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(6)
+
+        self.priv_banner = QFrame()
+        self.priv_banner.setObjectName("warnBanner")
+        pb_l = QHBoxLayout(self.priv_banner)
+        pb_l.setContentsMargins(12, 8, 12, 8)
+        self.lbl_priv = QLabel("")
+        self.lbl_priv.setStyleSheet(f"color: {PALETTE['danger']}; font-weight: 600;")
+        self.lbl_priv.setWordWrap(True)
+        self.btn_pkexec = QPushButton("Relaunch as Root (pkexec)")
+        self.btn_pkexec.setObjectName("dangerBtn")
+        self.btn_pkexec.setMinimumHeight(40)
+        self.btn_pkexec.clicked.connect(self.pkexecRequested.emit)
+        pb_l.addWidget(self.lbl_priv, 1)
+        pb_l.addWidget(self.btn_pkexec)
+        self.priv_banner.hide()
+        lay.addWidget(self.priv_banner)
+
+        self.notice_banner = QFrame()
+        self.notice_banner.setObjectName("infoBanner")
+        nb_l = QHBoxLayout(self.notice_banner)
+        nb_l.setContentsMargins(12, 8, 12, 8)
+        self.lbl_notice = QLabel("")
+        self.lbl_notice.setWordWrap(True)
+        btn_dismiss = QPushButton("Dismiss")
+        btn_dismiss.setMinimumHeight(34)
+        btn_dismiss.clicked.connect(self.notice_banner.hide)
+        nb_l.addWidget(self.lbl_notice, 1)
+        nb_l.addWidget(btn_dismiss)
+        self.notice_banner.hide()
+        lay.addWidget(self.notice_banner)
+
+    def set_privilege_warning(self, msg: str) -> None:
+        """Show or hide root/sudo warning banner with pkexec relaunch action."""
+        if msg:
+            self.lbl_priv.setText(msg)
+            self.priv_banner.show()
+        else:
+            self.priv_banner.hide()
+
+    def show_notice(self, msg: str, is_error: bool = False) -> None:
+        """Show dismissible status or error notice banner."""
+        self.notice_banner.setObjectName("warnBanner" if is_error else "infoBanner")
+        col = PALETTE["danger"] if is_error else PALETTE["accent"]
+        self.lbl_notice.setStyleSheet(f"color: {col}; font-weight: 600;")
+        self.lbl_notice.setText(msg)
+        st = self.notice_banner.style()
+        if st is not None:
+            st.unpolish(self.notice_banner)
+            st.polish(self.notice_banner)
+        self.notice_banner.show()

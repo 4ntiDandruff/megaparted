@@ -9,6 +9,7 @@ from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication
 
 from megaparted.ui.main_window import MainWindow
+from megaparted.ui.theme import build_stylesheet
 
 
 def _bootstrap_display_env() -> None:
@@ -31,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication(sys.argv if argv is None else argv)
     app.setStyle("Fusion")
     app.setFont(QFont("Ubuntu Sans", 10))
+    app.setStyleSheet(build_stylesheet())
     window = MainWindow(auto_scan=True)
     window.show()
     return int(app.exec())

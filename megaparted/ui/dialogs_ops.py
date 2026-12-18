@@ -1,151 +1,153 @@
-"""Operation dialogs for Format, Change Label, and Wipe & Initialize Partition Table."""
+"""Operation dialogs: Wipe & Init, Format, Change Label, Change Flags, and Convert MBR<->GPT."""
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import (
-    QCheckBox,
-    QHBoxLayout,
-    QLabel,
-    QLineEdit,
-    QPushButton,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QGridLayout, QLabel, QLineEdit, QWidget
 
 from megaparted.core.models import DiskInfo, PartitionInfo
-from megaparted.core.safety import sanitize_label
-from megaparted.ui.dialogs_base import MatteComboBox, MatteDialog
-from megaparted.ui.theme import COLORS
+from megaparted.core.ops_table import ALLOWED_FLAGS
+from megaparted.ui.dialogs_base import ThemedDialog
+from megaparted.ui.theme import PALETTE
+
+FORMAT_FS_CHOICES = [
+    ("EXT4 (Linux Standard)", "ext4"),
+    ("NTFS (Windows)", "ntfs"),
+    ("FAT32 (Universal / UEFI)", "fat32"),
+    ("exFAT (Large USB / Flash)", "exfat"),
+    ("BTRFS (Copy-on-Write Linux)", "btrfs"),
+    ("Linux Swap", "linux-swap"),
+]
 
 
-class FormatDialog(MatteDialog):
-    """Dialog to choose filesystem and optional volume label for formatting."""
-
-    def __init__(self, part: PartitionInfo, parent: QWidget | None = None) -> None:
-        super().__init__(f"Format Partisi - {part.name}", parent, width=420)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(14)
-
-        info = QLabel(
-            f"Target: <b style='color:{COLORS['ink']}; font-family:monospace;'>/dev/{part.name}</b>"
-            f" ({part.size_human})",
-            self,
-        )
-        layout.addWidget(info)
-
-        layout.addWidget(QLabel("File System:", self))
-        self.fs_combo = MatteComboBox(self)
-        self.fs_combo.addItems(["fat32", "exfat", "ntfs", "ext4"])
-        if part.fstype and part.fstype.lower() in {"fat32", "exfat", "ntfs", "ext4"}:
-            self.fs_combo.setCurrentText(part.fstype.lower())
-        layout.addWidget(self.fs_combo)
-
-        layout.addWidget(QLabel("Label Volume (kosongkan jika tanpa label):", self))
-        self.label_edit = QLineEdit(self)
-        self.label_edit.setText(part.label or "DATA")
-        layout.addWidget(self.label_edit)
-
-        btns = QHBoxLayout()
-        btns.addStretch()
-        btn_cancel = QPushButton("Batal", self)
-        btn_cancel.clicked.connect(self.reject)
-        btn_ok = QPushButton("Tambah ke Antrean", self)
-        btn_ok.setObjectName("primaryBtn")
-        btn_ok.clicked.connect(self.accept)
-        btns.addWidget(btn_cancel)
-        btns.addWidget(btn_ok)
-        layout.addLayout(btns)
-
-    def get_data(self) -> dict[str, str]:
-        fs = self.fs_combo.currentText()
-        clean = sanitize_label(self.label_edit.text().strip(), fs)
-        return {"fs_type": fs, "label": clean}
-
-
-class LabelDialog(MatteDialog):
-    """Dialog to rename or clear a partition volume label."""
-
-    def __init__(self, part: PartitionInfo, parent: QWidget | None = None) -> None:
-        super().__init__(f"Ganti Label - {part.name}", parent, width=400)
-        self._fs = (part.fstype or "fat32").lower()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(14)
-
-        layout.addWidget(
-            QLabel(
-                f"Partisi: <b style='color:{COLORS['ink']}; font-family:monospace;'>"
-                f"/dev/{part.name}</b> ({self._fs.upper()})",
-                self,
-            )
-        )
-        layout.addWidget(QLabel("Label Baru (kosongkan untuk hapus label):", self))
-        self.label_edit = QLineEdit(self)
-        self.label_edit.setText(part.label or "")
-        layout.addWidget(self.label_edit)
-
-        btns = QHBoxLayout()
-        btns.addStretch()
-        btn_cancel = QPushButton("Batal", self)
-        btn_cancel.clicked.connect(self.reject)
-        btn_ok = QPushButton("Tambah ke Antrean", self)
-        btn_ok.setObjectName("primaryBtn")
-        btn_ok.clicked.connect(self.accept)
-        btns.addWidget(btn_cancel)
-        btns.addWidget(btn_ok)
-        layout.addLayout(btns)
-
-    def get_label(self) -> str:
-        return sanitize_label(self.label_edit.text().strip(), self._fs)
-
-
-class WipeInitDialog(MatteDialog):
-    """Dialog to wipe disk signatures and initialize GPT, MBR (msdos), or raw none."""
-
-    OPTIONS: tuple[tuple[str, str], ...] = (
-        ("GPT - Modern & Disk > 2 TB (Rekomendasi)", "gpt"),
-        ("MBR / DOS - Kompatibilitas Legacy", "msdos"),
-        ("Bersihkan Total Tanpa Tabel Partisi (Raw)", "none"),
-    )
+class WipeInitDialog(ThemedDialog):
+    """Dialog to wipe all partitions and initialize GPT, MBR, or Raw uninitialized disk."""
 
     def __init__(self, disk: DiskInfo, parent: QWidget | None = None) -> None:
-        super().__init__(f"Wipe & Inisialisasi - {disk.name}", parent, width=450)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(14)
-
-        warn = QLabel(
-            f"Seluruh partisi dan data pada "
-            f"<b style='color:{COLORS['danger_ink']}; font-family:monospace;'>/dev/{disk.name}</b>"
-            f" ({disk.size_human}) akan dihapus permanen.",
-            self,
+        super().__init__("Wipe & Initialize Disk", width=460, parent=parent)
+        self.add_header(
+            f"Wipe & Initialize /dev/{disk.name}",
+            f"{disk.model or 'Storage'} ({disk.size_human}). "
+            "All existing partitions and data on this disk will be erased upon Apply.",
         )
-        warn.setWordWrap(True)
-        layout.addWidget(warn)
 
-        layout.addWidget(QLabel("Skema Tabel Partisi Baru:", self))
-        self.pt_combo = MatteComboBox(self)
-        for text, value in self.OPTIONS:
-            self.pt_combo.addItem(text, value)
-        layout.addWidget(self.pt_combo)
+        self.body.addWidget(QLabel("Target Partition Table"))
+        self.combo_pt = QComboBox()
+        self.combo_pt.addItem("GPT (Modern UEFI, >2 TB, up to 128 partitions)", "gpt")
+        self.combo_pt.addItem("MBR / DOS (Legacy BIOS, max 2 TB, 4 primary)", "msdos")
+        self.combo_pt.addItem("Raw Wipe Only (Clear table, leave uninitialized)", "none")
+        self.body.addWidget(self.combo_pt)
 
-        self.zero_chk = QCheckBox("Zero-fill 10 MiB awal disk (bersihkan residu bootloader)", self)
-        layout.addWidget(self.zero_chk)
+        self.chk_zero = QCheckBox("Zero-fill first 10 MiB (clears residual bootloaders)")
+        self.body.addWidget(self.chk_zero)
+        self.add_footer("Stage Wipe", "Cancel", danger=True)
 
-        btns = QHBoxLayout()
-        btns.addStretch()
-        btn_cancel = QPushButton("Batal", self)
-        btn_cancel.clicked.connect(self.reject)
-        btn_ok = QPushButton("Tambah ke Antrean", self)
-        btn_ok.setObjectName("dangerBtn")
-        btn_ok.clicked.connect(self.accept)
-        btns.addWidget(btn_cancel)
-        btns.addWidget(btn_ok)
-        layout.addLayout(btns)
+    def values(self) -> tuple[str, bool]:
+        """Return (pttype, zero_fill)."""
+        return str(self.combo_pt.currentData()), self.chk_zero.isChecked()
 
-    def get_data(self) -> dict[str, object]:
-        return {
-            "pttype": str(self.pt_combo.currentData()),
-            "zero_fill": self.zero_chk.isChecked(),
-        }
+
+class FormatDialog(ThemedDialog):
+    """Dialog to stage formatting a partition to EXT4/NTFS/FAT32/exFAT/BTRFS/swap."""
+
+    def __init__(self, part: PartitionInfo, parent: QWidget | None = None) -> None:
+        super().__init__("Format Partition", width=460, parent=parent)
+        self.add_header(
+            f"Format /dev/{part.name}",
+            f"Current: {(part.fstype or 'RAW').upper()} ({part.size_human}). "
+            "All files on this partition will be erased when Apply is executed.",
+        )
+
+        self.body.addWidget(QLabel("File System"))
+        self.combo_fs = QComboBox()
+        for text, code in FORMAT_FS_CHOICES:
+            self.combo_fs.addItem(text, code)
+        self.body.addWidget(self.combo_fs)
+
+        self.body.addWidget(QLabel("Volume Label (optional)"))
+        self.edit_label = QLineEdit(part.label or "")
+        self.edit_label.setPlaceholderText("e.g. DATA, BACKUP, EFI")
+        self.body.addWidget(self.edit_label)
+
+        self.add_footer("OK", "Cancel")
+
+    def values(self) -> tuple[str, str]:
+        """Return (fs_type, label)."""
+        return str(self.combo_fs.currentData()), self.edit_label.text().strip()
+
+
+class LabelDialog(ThemedDialog):
+    """Dialog to stage changing or clearing a partition volume label."""
+
+    def __init__(self, part: PartitionInfo, parent: QWidget | None = None) -> None:
+        super().__init__("Change Label", width=440, parent=parent)
+        fs = (part.fstype or "").upper()
+        self.add_header(
+            f"Change Label for /dev/{part.name}",
+            f"Filesystem: {fs}. Leave empty to clear the label.",
+        )
+        self.body.addWidget(QLabel("New Volume Label"))
+        self.edit_label = QLineEdit(part.label or "")
+        self.edit_label.setPlaceholderText("Enter new label (alphanumeric, _, -)")
+        self.body.addWidget(self.edit_label)
+        self.add_footer("OK", "Cancel")
+
+    def new_label(self) -> str:
+        """Return trimmed volume label input."""
+        return self.edit_label.text().strip()
+
+
+class FlagsDialog(ThemedDialog):
+    """Dialog to manage allowlisted parted flags (boot, esp, hidden, msftdata, lba, swap)."""
+
+    def __init__(self, part: PartitionInfo, parent: QWidget | None = None) -> None:
+        super().__init__("Change Partition Flags", width=440, parent=parent)
+        self.add_header(
+            f"Partition Flags for /dev/{part.name}",
+            "Toggle standard GPT/MBR partition flags applied via parted.",
+        )
+        grid = QGridLayout()
+        grid.setSpacing(10)
+        self._checks: dict[str, QCheckBox] = {}
+        active = set(part.flags)
+        for idx, flag in enumerate(sorted(ALLOWED_FLAGS)):
+            chk = QCheckBox(flag)
+            chk.setChecked(flag in active)
+            self._checks[flag] = chk
+            grid.addWidget(chk, idx // 2, idx % 2)
+        self.body.addLayout(grid)
+        self.add_footer("OK", "Cancel")
+
+    def selected_flags(self) -> list[str]:
+        """Return sorted list of enabled flags."""
+        return [f for f, chk in sorted(self._checks.items()) if chk.isChecked()]
+
+
+class ConvertPtDialog(ThemedDialog):
+    """Dialog to stage non-destructive MBR <-> GPT partition table conversion via sgdisk."""
+
+    def __init__(self, disk: DiskInfo, parent: QWidget | None = None) -> None:
+        cur_pt = (disk.pttype or "").lower()
+        self._target = "msdos" if cur_pt == "gpt" else "gpt"
+        tgt_label = "MBR" if self._target == "msdos" else "GPT"
+        super().__init__(f"Convert to {tgt_label}", width=480, parent=parent)
+        self.add_header(
+            f"Convert /dev/{disk.name} to {tgt_label}",
+            f"Non-destructive conversion via sgdisk preserves partition data. "
+            f"Current table: {'GPT' if cur_pt == 'gpt' else 'MBR'} ({disk.size_human}).",
+        )
+        note = QLabel(
+            "MBR supports up to 4 primary partitions and disks up to 2 TiB."
+            if self._target == "msdos"
+            else "GPT supports >2 TiB disks and up to 128 primary partitions (UEFI compatible)."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet(
+            f"background-color: {PALETTE['accent_soft']}; color: {PALETTE['accent']}; "
+            "border-radius: 8px; padding: 10px;"
+        )
+        self.body.addWidget(note)
+        self.add_footer(f"Stage Convert to {tgt_label}", "Cancel")
+
+    def target_pttype(self) -> str:
+        """Return 'gpt' or 'msdos'."""
+        return self._target

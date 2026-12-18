@@ -1,295 +1,312 @@
-"""Single Drive Focus main window coordinator with async QThread workers & Undo queue."""
+"""Main 3-zone AOMEI Partition Assistant window with Virtual Staging Engine & Light Matte UI."""
 
 from __future__ import annotations
 
+import subprocess
 from collections.abc import Callable
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import (
-    QFrame,
-    QHBoxLayout,
-    QLabel,
-    QMainWindow,
-    QSplitter,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtWidgets import QApplication, QDialog, QMainWindow, QSplitter, QVBoxLayout, QWidget
 
 from megaparted import __version__
 from megaparted.core.errors import DiskEngineError
 from megaparted.core.models import DiskInfo, OpResult, PartitionInfo, QueuedOp
-from megaparted.core.queue_validator import validate_enqueue
-from megaparted.ui.op_prompts import (
-    build_delete_op,
-    prompt_create_op,
-    prompt_format_op,
-    prompt_label_op,
-    prompt_resize_op,
-    prompt_wipe_init_op,
+from megaparted.core.safety import build_pkexec_relaunch_argv
+from megaparted.ui.action_sidebar import ActionSidebar
+from megaparted.ui.context_menu import build_context_menu
+from megaparted.ui.dialogs_base import ConfirmApplyDialog, PropertiesDialog
+from megaparted.ui.dialogs_diag import (
+    CheckPartitionDialog,
+    SmartHealthDialog,
+    SurfaceTestDialog,
 )
-from megaparted.ui.progress_dialog import ConfirmApplyDialog, ProgressDialog
-from megaparted.ui.sidebar_panel import SidebarPanel
-from megaparted.ui.theme import COLORS, build_app_qss
-from megaparted.ui.workspace_card import DriveWorkspacePanel
-from megaparted.workers.task_worker import QueueWorker, ScanWorker, execute_queued_op
+from megaparted.ui.disk_map import StackedDiskMapWidget
+from megaparted.ui.op_prompts import prompt_staged_action
+from megaparted.ui.progress_dialog import ExecutionProgressDialog
+from megaparted.ui.staging_state import StagingController
+from megaparted.ui.theme import build_stylesheet
+from megaparted.ui.top_toolbar import StatusBannerArea, TopToolbar
+from megaparted.ui.volume_table import VolumeTableWidget
+from megaparted.workers.task_worker import QueueWorker, ScanWorker
 
 
 class MainWindow(QMainWindow):
-    """Primary desktop window coordinating sidebar drives, workspace panel, queue, and workers."""
+    """3-zone AOMEI-style Linux Partition Manager window."""
 
     def __init__(
         self,
         auto_scan: bool = True,
-        op_executor: Callable[[QueuedOp], str] = execute_queued_op,
+        scanner_fn: Callable[[], list] | None = None,
+        sudo_check_fn: Callable[[], None] | None = None,
     ) -> None:
         super().__init__()
-        self.setWindowTitle(f"MegaParted v{__version__} - Partition Assistant")
-        self.resize(1160, 740)
-        self.setMinimumSize(980, 640)
-        self.disks: list[DiskInfo] = []
-        self.selected_disk: DiskInfo | None = None
-        self.selected_part: PartitionInfo | None = None
-        self.pending_ops: list[QueuedOp] = []
-        self._busy = False
-        self._preserve_banner = False
-        self._op_executor = op_executor
+        self.setWindowTitle(f"MegaParted {__version__} - Partition Assistant")
+        self.resize(1260, 780)
+        self.setMinimumSize(980, 620)
+        app = QApplication.instance()
+        if isinstance(app, QApplication) and not app.styleSheet():
+            app.setStyleSheet(build_stylesheet())
+
+        self._scanner_fn = scanner_fn
+        self._sudo_check_fn = sudo_check_fn
+        self.staging = StagingController()
+        self._selected_disk: str | None = None
+        self._selected_part: PartitionInfo | None = None
+        self._priv_ok: bool = True
+        self._busy: bool = False
         self._scan_worker: ScanWorker | None = None
         self._queue_worker: QueueWorker | None = None
-        self._progress_dlg: ProgressDialog | None = None
+        self._progress_dlg: ExecutionProgressDialog | None = None
 
-        self.setStyleSheet(build_app_qss())
-        self._init_layout()
+        self._build_ui()
         if auto_scan:
-            self.request_scan()
+            self.start_scan()
 
-    def _init_layout(self) -> None:
-        root = QWidget(self)
-        self.setCentralWidget(root)
-        outer = QVBoxLayout(root)
-        outer.setContentsMargins(16, 16, 16, 16)
-        outer.setSpacing(12)
+    def _build_ui(self) -> None:
+        central = QWidget()
+        self.setCentralWidget(central)
+        root = QVBoxLayout(central)
+        root.setContentsMargins(10, 10, 10, 10)
+        root.setSpacing(8)
 
-        self.privilege_banner = QFrame(root)
-        self.privilege_banner.setObjectName("privilegeBanner")
-        pb_l = QHBoxLayout(self.privilege_banner)
-        pb_l.setContentsMargins(16, 10, 16, 10)
-        self.lbl_banner = QLabel("", self.privilege_banner)
-        self.lbl_banner.setWordWrap(True)
-        pb_l.addWidget(self.lbl_banner)
-        self.privilege_banner.hide()
-        outer.addWidget(self.privilege_banner)
+        self.toolbar = TopToolbar()
+        for sig, slot in (
+            (self.toolbar.applyClicked, self.apply_queue),
+            (self.toolbar.undoClicked, self.undo_staging),
+            (self.toolbar.redoClicked, self.redo_staging),
+            (self.toolbar.discardClicked, self.discard_staging),
+            (self.toolbar.refreshClicked, self.start_scan),
+            (self.toolbar.healthClicked, lambda: self.handle_action("smart_health")),
+            (self.toolbar.surfaceClicked, lambda: self.handle_action("surface_test")),
+            (self.toolbar.checkClicked, lambda: self.handle_action("check_fs")),
+        ):
+            sig.connect(slot)
+        root.addWidget(self.toolbar)
 
-        splitter = QSplitter(Qt.Orientation.Horizontal, root)
-        splitter.setChildrenCollapsible(False)
-        outer.addWidget(splitter, 1)
+        self.banners = StatusBannerArea()
+        self.banners.pkexecRequested.connect(self._relaunch_pkexec)
+        root.addWidget(self.banners)
 
-        self.sidebar = SidebarPanel(splitter)
-        self.drive_list = self.sidebar.drive_list
-        self.btn_refresh = self.sidebar.btn_refresh
-        self.queue_panel = self.sidebar.queue_panel
-        self.sidebar.refreshRequested.connect(self.request_scan)
-        self.sidebar.diskClicked.connect(self.select_disk)
-        self.queue_panel.removeRequested.connect(self.remove_op_by_id)
-        self.queue_panel.clearRequested.connect(self.clear_queue)
-        self.queue_panel.undoRequested.connect(self.restore_undo_snapshot)
-        self.queue_panel.applyRequested.connect(self.on_apply_requested)
-        splitter.addWidget(self.sidebar)
+        h_split = QSplitter(Qt.Orientation.Horizontal)
+        self.sidebar = ActionSidebar()
+        self.sidebar.actionTriggered.connect(self.handle_action)
+        self.sidebar.removeOpRequested.connect(self.remove_queued_op)
+        self.sidebar.undoDeleteRequested.connect(self.undo_remove_op)
+        h_split.addWidget(self.sidebar)
 
-        self.workspace = DriveWorkspacePanel(splitter)
-        self.workspace.partitionSelected.connect(self._on_partition_selected)
-        for act in ("format", "create", "resize", "label", "delete"):
-            sig = getattr(self.workspace, f"{act}Requested")
-            sig.connect(lambda _c=False, a=act: self._trigger_part_action(a))
-        self.workspace.wipeRequested.connect(self.on_wipe_disk_clicked)
-        splitter.addWidget(self.workspace)
-        splitter.setSizes([310, 820])
+        v_split = QSplitter(Qt.Orientation.Vertical)
+        self.volume_table = VolumeTableWidget()
+        self.volume_table.selectionChanged.connect(self._on_selection_changed)
+        self.volume_table.contextMenuRequested.connect(self._show_context_menu)
 
-    def show_banner(self, message: str, is_error: bool = True) -> None:
-        if not message:
-            self.privilege_banner.hide()
+        self.disk_map = StackedDiskMapWidget()
+        self.disk_map.selectionChanged.connect(self._on_selection_changed)
+        self.disk_map.contextMenuRequested.connect(self._show_context_menu)
+
+        v_split.addWidget(self.volume_table)
+        v_split.addWidget(self.disk_map)
+        v_split.setSizes([360, 320])
+        h_split.addWidget(v_split)
+        h_split.setSizes([270, 960])
+        root.addWidget(h_split, 1)
+
+    def _relaunch_pkexec(self) -> None:
+        try:
+            subprocess.Popen(build_pkexec_relaunch_argv())
+            QApplication.quit()
+        except OSError as exc:
+            self.banners.show_notice(f"Failed to launch pkexec: {exc}", is_error=True)
+
+    def load_disks(self, disks: list[DiskInfo], priv_msg: str = "") -> None:
+        """Load freshly scanned physical disks and recompute virtual preview."""
+        self.staging.set_real_disks(disks)
+        self._priv_ok = not bool(priv_msg)
+        self.banners.set_privilege_warning(priv_msg)
+        if not self._selected_disk and self.staging.sim_disks:
+            self._selected_disk = self.staging.sim_disks[0].name
+            self._selected_part = None
+        self._sync_all_views()
+
+    def start_scan(self) -> None:
+        """Launch asynchronous ScanWorker to refresh physical hardware layout."""
+        if self._busy:
             return
-        bg = COLORS["danger_bg"] if is_error else COLORS["surface"]
-        fg = COLORS["danger_ink"] if is_error else COLORS["ink"]
-        qss = (
-            f"QFrame#privilegeBanner {{ background-color: {bg}; "
-            "border: none; border-radius: 14px; }"
+        self._busy = True
+        self.toolbar.update_state(
+            len(self.staging.pending_ops), self.staging.can_undo, self.staging.can_redo,
+            True, status_text="Scanning disks...",
         )
-        self.privilege_banner.setStyleSheet(qss)
-        self.lbl_banner.setStyleSheet(f"color: {fg}; font-size: 13px; font-weight: 600;")
-        self.lbl_banner.setText(message)
-        self.privilege_banner.show()
+        kwargs: dict[str, object] = {"parent": self}
+        if self._scanner_fn is not None:
+            kwargs["scanner_fn"] = self._scanner_fn
+        if self._sudo_check_fn is not None:
+            kwargs["sudo_check_fn"] = self._sudo_check_fn
+        self._scan_worker = ScanWorker(**kwargs)  # type: ignore[arg-type]
+        self._scan_worker.scanFinished.connect(self._on_scan_finished)
+        self._scan_worker.scanFailed.connect(self._on_scan_failed)
+        self._scan_worker.start()
 
-    def set_busy(self, busy: bool) -> None:
-        self._busy = busy
-        self.sidebar.set_busy(busy)
-        self.workspace.set_busy(busy)
+    def _on_scan_finished(self, disks: list[DiskInfo], priv_msg: str) -> None:
+        self._busy = False
+        self.load_disks(disks, priv_msg)
+        self.toolbar.lbl_status.setText(f"{len(disks)} disk(s) detected")
 
-    def request_scan(self, preserve_banner: bool = False) -> None:
-        """Start a non-blocking ScanWorker unless one is already running."""
-        if self._scan_worker is not None and self._scan_worker.isRunning():
-            return
-        self._preserve_banner = preserve_banner
-        self.btn_refresh.setEnabled(False)
-        worker = ScanWorker(parent=self)
-        worker.scanFinished.connect(self._on_scan_finished)
-        worker.scanFailed.connect(self._on_scan_failed)
-        worker.finished.connect(worker.deleteLater)
-        self._scan_worker = worker
-        worker.start()
+    def _on_scan_failed(self, err: str) -> None:
+        self._busy = False
+        self.banners.show_notice(err, is_error=True)
+        self._sync_all_views()
 
-    def _on_scan_finished(self, disks: list[DiskInfo], privilege_msg: str) -> None:
-        self._scan_worker = None
-        self.btn_refresh.setEnabled(not self._busy)
-        if privilege_msg:
-            self.show_banner(privilege_msg, is_error=True)
-        elif not self._preserve_banner:
-            self.show_banner("")
-        self._preserve_banner = False
-        self.apply_scanned_disks(disks)
+    def _find_selected(self) -> tuple[DiskInfo | None, PartitionInfo | None]:
+        disk = next((d for d in self.staging.sim_disks if d.name == self._selected_disk), None)
+        if disk is None:
+            return None, None
+        if self._selected_part is None:
+            return disk, None
+        for seg in disk.layout:
+            if (
+                seg.is_unallocated == self._selected_part.is_unallocated
+                and seg.start_b == self._selected_part.start_b
+                and seg.name == self._selected_part.name
+            ):
+                return disk, seg
+        return disk, None
 
-    def _on_scan_failed(self, err_msg: str) -> None:
-        self._scan_worker = None
-        self._preserve_banner = False
-        self.btn_refresh.setEnabled(not self._busy)
-        self.show_banner(err_msg, is_error=True)
+    def _sync_all_views(self) -> None:
+        disk, part = self._find_selected()
+        self._selected_disk = disk.name if disk else None
+        self._selected_part = part
+        sim = self.staging.sim_disks
+        self.volume_table.set_disks(sim, self._selected_disk, self._selected_part)
+        self.disk_map.set_disks(sim, self._selected_disk, self._selected_part)
+        self.sidebar.set_context(disk, part, self._priv_ok, self._busy)
+        self.sidebar.set_queue(self.staging.pending_ops, self._busy)
+        self._update_toolbar(disk, part)
 
-    def apply_scanned_disks(self, disks: list[DiskInfo]) -> None:
-        prev_disk = self.selected_disk.name if self.selected_disk else None
-        prev_part = self.selected_part.name if self.selected_part else None
-        self.disks = list(disks)
-        self.sidebar.set_disks(self.disks)
+    def _on_selection_changed(self, disk_name: str, part: PartitionInfo | None) -> None:
+        self._selected_disk, self._selected_part = disk_name, part
+        disk, matched = self._find_selected()
+        self.volume_table.select_item(disk_name, matched)
+        self.disk_map.set_selection(disk_name, matched)
+        self.sidebar.set_context(disk, matched, self._priv_ok, self._busy)
+        self._update_toolbar(disk, matched)
 
-        if not self.disks:
-            self.selected_disk = None
-            self.selected_part = None
-            self.workspace.show_disk(None)
-            return
+    def _update_toolbar(self, disk: DiskInfo | None, part: PartitionInfo | None) -> None:
+        self.toolbar.update_state(
+            len(self.staging.pending_ops), self.staging.can_undo, self.staging.can_redo,
+            self._busy, has_disk=disk is not None,
+            has_part=part is not None and not part.is_unallocated and not part.is_virtual,
+        )
 
-        target = next((d for d in self.disks if d.name == prev_disk), None)
-        if target is None:
-            target = next((d for d in self.disks if d.is_usb and not d.is_system), self.disks[0])
-        self.select_disk_by_name(target.name, prefer_part=prev_part)
-
-    def _on_partition_selected(self, part: PartitionInfo) -> None:
-        self.selected_part = part
-
-    def select_disk_by_name(self, name: str, prefer_part: str | None = None) -> None:
-        disk = self.sidebar.select_disk_by_name(name)
-        if disk is not None:
-            self.select_disk(disk, prefer_part=prefer_part)
-
-    def select_disk(self, disk: DiskInfo, prefer_part: str | None = None) -> None:
-        self.selected_disk = disk
-        self.selected_part = self.workspace.show_disk(disk, prefer_part=prefer_part)
+    def _show_context_menu(self, disk_name: str, part: PartitionInfo | None, pos: QPoint) -> None:
+        self._on_selection_changed(disk_name, part)
+        disk, matched = self._find_selected()
+        menu = build_context_menu(
+            self, disk, matched, self._priv_ok, self._busy, self.handle_action
+        )
+        menu.exec(pos)
 
     def enqueue_op(self, op: QueuedOp) -> bool:
         try:
-            validate_enqueue(self.pending_ops, op)
+            self.staging.enqueue(op)
         except DiskEngineError as exc:
-            self.show_banner(exc.message, is_error=True)
+            self.banners.show_notice(str(exc), is_error=True)
             return False
-        self.pending_ops.append(op)
-        self.show_banner("")
-        self.queue_panel.set_ops(self.pending_ops)
+        self.sidebar.hide_undo_banner()
+        self._sync_all_views()
         return True
 
-    def remove_op_by_id(self, op_id: str) -> None:
+    def undo_staging(self) -> None:
+        if not self._busy and self.staging.undo():
+            self._sync_all_views()
+
+    def redo_staging(self) -> None:
+        if not self._busy and self.staging.redo():
+            self._sync_all_views()
+
+    def discard_staging(self) -> None:
+        if not self._busy and self.staging.discard_all():
+            self.sidebar.hide_undo_banner()
+            self._sync_all_views()
+
+    def remove_queued_op(self, op_id: str) -> None:
         if self._busy:
             return
-        for idx, op in enumerate(self.pending_ops):
-            if op.op_id == op_id:
-                removed = self.pending_ops.pop(idx)
-                self.queue_panel.set_ops(self.pending_ops)
-                self.queue_panel.show_undo_snapshot([(idx, removed)])
-                return
-
-    def clear_queue(self) -> None:
-        if self._busy or not self.pending_ops:
+        try:
+            removed = self.staging.remove_op(op_id)
+        except DiskEngineError as exc:
+            self.banners.show_notice(
+                f"Cannot remove op (later ops depend on it): {exc.message}", True
+            )
             return
-        snapshot = list(enumerate(self.pending_ops))
-        self.pending_ops.clear()
-        self.queue_panel.set_ops(self.pending_ops)
-        self.queue_panel.show_undo_snapshot(snapshot)
+        if removed is not None:
+            self.sidebar.show_undo_banner(removed.desc)
+            self._sync_all_views()
 
-    def restore_undo_snapshot(self, snapshot: list[tuple[int, QueuedOp]]) -> None:
+    def undo_remove_op(self) -> None:
         if self._busy:
             return
-        trial = list(self.pending_ops)
-        for idx, op in sorted(snapshot, key=lambda pair: pair[0]):
-            try:
-                validate_enqueue(trial, op)
-            except DiskEngineError as exc:
-                self.show_banner(exc.message, is_error=True)
-                return
-            trial.insert(min(idx, len(trial)), op)
-        self.pending_ops = trial
-        self.show_banner("")
-        self.queue_panel.set_ops(self.pending_ops)
+        try:
+            if self.staging.undo_remove():
+                self._sync_all_views()
+        except DiskEngineError as exc:
+            self.banners.show_notice(str(exc), is_error=True)
 
-    def on_apply_requested(self) -> None:
-        if self._busy or not self.pending_ops:
+    def handle_action(self, action_key: str) -> None:
+        disk, part = self._find_selected()
+        if disk is None or self._busy:
             return
-        self.queue_panel.dismiss_undo()
-        if ConfirmApplyDialog(self.pending_ops, self).exec():
-            self.start_queue_execution()
+        imm = {
+            "properties": lambda: PropertiesDialog(disk, part, self).exec(),
+            "smart_health": lambda: SmartHealthDialog(disk, self).exec(),
+            "surface_test": lambda: SurfaceTestDialog(disk, self).exec(),
+        }
+        if action_key in imm:
+            imm[action_key]()
+            return
+        if action_key == "check_fs" and part is not None and not part.is_unallocated:
+            CheckPartitionDialog(disk, part, self).exec()
+            return
+        op, msg = prompt_staged_action(self, action_key, disk, part, self.staging.pending_ops)
+        if msg:
+            self.banners.show_notice(msg, is_error=True)
+        elif op is not None:
+            self.enqueue_op(op)
 
-    def start_queue_execution(self, show_modal: bool = True) -> None:
-        ops = list(self.pending_ops)
-        self.set_busy(True)
-        dlg = ProgressDialog(len(ops), self)
-        self._progress_dlg = dlg
-        worker = QueueWorker(ops, executor=self._op_executor, parent=self)
-        worker.stepStarted.connect(dlg.on_step_started)
-        worker.logLine.connect(dlg.on_log_line)
-        worker.stepFinished.connect(dlg.on_step_finished)
-        worker.queueFinished.connect(dlg.on_queue_finished)
-        worker.queueFinished.connect(self._on_queue_finished)
-        worker.finished.connect(worker.deleteLater)
-        self._queue_worker = worker
-        worker.start()
-        if show_modal:
-            dlg.exec()
+    def apply_queue(self, executor: Callable[[QueuedOp], str] | None = None) -> None:
+        if not self.staging.pending_ops or self._busy:
+            return
+        if ConfirmApplyDialog(self.staging.pending_ops, self).exec() != QDialog.DialogCode.Accepted:
+            return
+        self._busy = True
+        self._sync_all_views()
+        self._progress_dlg = ExecutionProgressDialog(len(self.staging.pending_ops), self)
+        self._queue_worker = QueueWorker(self.staging.pending_ops, executor=executor, parent=self)
+        w, d = self._queue_worker, self._progress_dlg
+        d.cancelRequested.connect(w.request_cancel)
+        w.stepStarted.connect(d.on_step_started)
+        w.stepCancelAllowed.connect(d.set_cancel_allowed)
+        w.logLine.connect(d.append_log)
+        w.stepFinished.connect(d.on_step_finished)
+        w.queueFinished.connect(self._on_queue_finished)
+        self._queue_worker.start()
+        self._progress_dlg.exec()
 
     def _on_queue_finished(self, results: list[OpResult]) -> None:
-        self._queue_worker = None
-        self.pending_ops.clear()
-        self.queue_panel.set_ops(self.pending_ops)
-        self.set_busy(False)
-        failed = next((r for r in results if r.status == "failed"), None)
-        if failed is not None:
-            self.show_banner(f"Eksekusi berhenti [{failed.error_code}]: {failed.message}", True)
+        if self._progress_dlg is not None:
+            self._progress_dlg.on_queue_finished(results)
+        self._busy = False
+        self.staging.clear_after_apply()
+        failed = [r for r in results if r.status == "failed"]
+        if failed:
+            self.banners.show_notice(
+                f"Apply stopped with error [{failed[0].error_code}]: {failed[0].message}", True
+            )
         else:
-            self.show_banner("")
-        self.request_scan(preserve_banner=failed is not None)
+            self.banners.show_notice(f"Applied {len(results)} operation(s) successfully.", False)
+        self.start_scan()
 
-    def _trigger_part_action(self, action: str) -> None:
-        disk, part = self.selected_disk, self.selected_part
-        if not disk or not part:
-            return
-        op: QueuedOp | None = None
-        if action == "create" and part.is_unallocated:
-            op = prompt_create_op(disk, part, self)
-        elif not part.is_unallocated:
-            handlers = {
-                "format": lambda: prompt_format_op(disk, part, self),
-                "resize": lambda: prompt_resize_op(disk, part, self),
-                "label": lambda: prompt_label_op(disk, part, self),
-                "delete": lambda: build_delete_op(disk, part),
-            }
-            if fn := handlers.get(action):
-                op = fn()
-        if op is not None:
-            self.enqueue_op(op)
-
-    def on_wipe_disk_clicked(self) -> None:
-        disk = self.selected_disk
-        if disk and not disk.is_system and (op := prompt_wipe_init_op(disk, self)):
-            self.enqueue_op(op)
-
-    def closeEvent(self, event) -> None:  # type: ignore[override]
-        if self._queue_worker is not None and self._queue_worker.isRunning():
-            event.ignore()
-            return
-        if self._scan_worker is not None and self._scan_worker.isRunning():
-            self._scan_worker.wait(5000)
+    def closeEvent(self, event) -> None:
+        for w in (self._scan_worker, self._queue_worker):
+            if w is not None and w.isRunning():
+                w.wait(2500)
         super().closeEvent(event)

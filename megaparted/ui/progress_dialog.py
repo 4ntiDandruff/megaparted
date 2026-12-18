@@ -1,140 +1,119 @@
-"""Single physical-apply confirmation dialog and non-blocking execution progress dialog."""
+"""Light Matte borderless progress dialog for sequential Apply queue execution."""
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QProgressBar,
     QPushButton,
     QTextEdit,
-    QVBoxLayout,
     QWidget,
 )
 
-from megaparted.core.models import OpResult, QueuedOp
-from megaparted.ui.dialogs_base import MatteDialog
-from megaparted.ui.theme import COLORS
+from megaparted.core.models import OpResult
+from megaparted.ui.dialogs_base import ThemedDialog
+from megaparted.ui.theme import PALETTE
 
 
-class ConfirmApplyDialog(MatteDialog):
-    """Single safety gate modal summarizing all queued physical disk operations."""
+class ExecutionProgressDialog(ThemedDialog):
+    """Non-blocking progress and live log viewer for QueueWorker apply cycles."""
 
-    def __init__(self, ops: list[QueuedOp], parent: QWidget | None = None) -> None:
-        super().__init__("Konfirmasi Eksekusi Fisik", parent, width=480)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(14)
+    cancelRequested = pyqtSignal()
 
-        lead = QLabel(
-            f"Operasi berikut akan segera diterapkan ke perangkat keras "
-            f"(<b style='color:{COLORS['danger_ink']};'>{len(ops)} langkah</b>):",
-            self,
-        )
-        lead.setWordWrap(True)
-        layout.addWidget(lead)
+    def __init__(self, total_steps: int, parent: QWidget | None = None) -> None:
+        super().__init__("Applying Pending Operations", width=560, parent=parent)
+        self._total = max(1, total_steps)
+        self._done = False
 
-        summary_box = QTextEdit(self)
-        summary_box.setReadOnly(True)
-        summary_box.setMaximumHeight(180)
-        summary_box.setPlainText(
-            "\n".join(f"{idx + 1}. {op.desc}" for idx, op in enumerate(ops))
-        )
-        layout.addWidget(summary_box)
+        self.lbl_title = QLabel("Applying Pending Operations...")
+        self.lbl_title.setStyleSheet("font-size: 16px; font-weight: 700;")
+        self.body.addWidget(self.lbl_title)
 
-        btns = QHBoxLayout()
-        btns.addStretch()
-        btn_cancel = QPushButton("Batal", self)
-        btn_cancel.clicked.connect(self.reject)
-        btn_apply = QPushButton("Terapkan ke Disk", self)
-        btn_apply.setObjectName("dangerBtn")
-        btn_apply.clicked.connect(self.accept)
-        btns.addWidget(btn_cancel)
-        btns.addWidget(btn_apply)
-        layout.addLayout(btns)
+        self.lbl_step = QLabel(f"Step 0 / {self._total}")
+        self.lbl_step.setObjectName("mutedLabel")
+        self.body.addWidget(self.lbl_step)
 
+        self.pbar = QProgressBar()
+        self.pbar.setRange(0, self._total)
+        self.pbar.setValue(0)
+        self.body.addWidget(self.pbar)
 
-class ProgressDialog(MatteDialog):
-    """Non-blocking progress and live log dialog driven by QueueWorker signals."""
+        self.lbl_cancel_note = QLabel("")
+        self.lbl_cancel_note.setObjectName("mutedLabel")
+        self.body.addWidget(self.lbl_cancel_note)
 
-    def __init__(self, total: int, parent: QWidget | None = None) -> None:
-        super().__init__("Mengeksekusi Operasi Disk", parent, width=520)
-        self.setModal(True)
-        self._finished = False
+        self.log = QTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setMinimumHeight(200)
+        self.log.setStyleSheet("font-family: 'JetBrains Mono', monospace; font-size: 12px;")
+        self.body.addWidget(self.log)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 20, 20, 20)
-        layout.setSpacing(12)
-
-        self.lbl_step = QLabel("Menyiapkan antrean operasi...", self)
-        self.lbl_step.setStyleSheet(f"color: {COLORS['ink']}; font-size: 13px; font-weight: 600;")
-        self.lbl_step.setWordWrap(True)
-        layout.addWidget(self.lbl_step)
-
-        self.bar = QProgressBar(self)
-        self.bar.setRange(0, max(1, total))
-        self.bar.setValue(0)
-        layout.addWidget(self.bar)
-
-        self.log_view = QTextEdit(self)
-        self.log_view.setReadOnly(True)
-        self.log_view.setMinimumHeight(180)
-        layout.addWidget(self.log_view)
-
-        self.lbl_summary = QLabel("", self)
-        self.lbl_summary.setWordWrap(True)
-        layout.addWidget(self.lbl_summary)
-
-        btns = QHBoxLayout()
-        btns.addStretch()
-        self.btn_close = QPushButton("Tutup", self)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        self.btn_cancel = QPushButton("Cancel Remaining")
+        self.btn_cancel.setMinimumHeight(44)
+        self.btn_cancel.clicked.connect(self._on_cancel)
+        self.btn_close = QPushButton("Close")
         self.btn_close.setObjectName("primaryBtn")
+        self.btn_close.setMinimumHeight(44)
         self.btn_close.setEnabled(False)
         self.btn_close.clicked.connect(self.accept)
-        btns.addWidget(self.btn_close)
-        layout.addLayout(btns)
+        row.addWidget(self.btn_cancel)
+        row.addWidget(self.btn_close)
+        self.body.addLayout(row)
 
     def on_step_started(self, idx: int, total: int, desc: str) -> None:
-        self.lbl_step.setText(f"Memproses ({idx}/{total}): {desc}")
+        self.lbl_step.setText(f"Step {idx} / {total}: {desc}")
+        self.pbar.setRange(0, max(1, total))
 
-    def on_log_line(self, line: str) -> None:
-        self.log_view.append(line)
+    def set_cancel_allowed(self, allowed: bool) -> None:
+        """Lock Cancel button during in-place disk structure mutations."""
+        if self._done:
+            return
+        self.btn_cancel.setEnabled(allowed)
+        self.lbl_cancel_note.setText(
+            ""
+            if allowed
+            else "Cancel locked while writing partition structure to protect data integrity."
+        )
 
-    def on_step_finished(self, completed: int, _res: OpResult) -> None:
-        self.bar.setValue(completed)
+    def append_log(self, line: str) -> None:
+        self.log.append(line)
+
+    def on_step_finished(self, idx: int, _res: OpResult) -> None:
+        self.pbar.setValue(idx)
 
     def on_queue_finished(self, results: list[OpResult]) -> None:
-        self._finished = True
-        ok_n = sum(1 for r in results if r.status == "ok")
-        fail_n = sum(1 for r in results if r.status == "failed")
-        cancel_n = sum(1 for r in results if r.status == "cancelled")
-
-        if fail_n == 0:
-            self.lbl_step.setText("Semua operasi selesai dengan sukses.")
-            self.lbl_summary.setStyleSheet(
-                f"color: {COLORS['success']}; font-size: 13px; font-weight: 700;"
-            )
-            self.lbl_summary.setText(f"Ringkasan: {ok_n} Berhasil")
-        else:
-            first_fail = next(r for r in results if r.status == "failed")
-            self.lbl_step.setText("Eksekusi berhenti karena terjadi kesalahan.")
-            self.lbl_summary.setStyleSheet(
-                f"color: {COLORS['danger_ink']}; font-size: 13px; font-weight: 700;"
-            )
-            self.lbl_summary.setText(
-                f"Ringkasan: {ok_n} Berhasil, {fail_n} Gagal [{first_fail.error_code}], "
-                f"{cancel_n} Dibatalkan"
-            )
+        self._done = True
+        self.btn_cancel.setEnabled(False)
         self.btn_close.setEnabled(True)
+        self.lbl_cancel_note.setText("")
 
-    def closeEvent(self, event) -> None:  # type: ignore[override]
-        if not self._finished:
-            event.ignore()
-            return
-        super().closeEvent(event)
+        ok_cnt = sum(1 for r in results if r.status == "ok")
+        fail_cnt = sum(1 for r in results if r.status == "failed")
+        canc_cnt = sum(1 for r in results if r.status == "cancelled")
 
-    def keyPressEvent(self, event) -> None:  # type: ignore[override]
-        if event.key() == Qt.Key.Key_Escape and not self._finished:
-            return
-        super().keyPressEvent(event)
+        if fail_cnt == 0 and canc_cnt == 0:
+            self.lbl_title.setText("All Operations Completed Successfully")
+            self.lbl_title.setStyleSheet(
+                f"font-size: 16px; font-weight: 700; color: {PALETTE['success']};"
+            )
+        else:
+            self.lbl_title.setText(
+                f"Completed with Warnings ({ok_cnt} OK, {fail_cnt} Failed, {canc_cnt} Cancelled)"
+            )
+            self.lbl_title.setStyleSheet(
+                f"font-size: 16px; font-weight: 700; color: {PALETTE['danger']};"
+            )
+        self.pbar.setValue(self.pbar.maximum())
+
+    def _on_cancel(self) -> None:
+        self.btn_cancel.setEnabled(False)
+        self.lbl_cancel_note.setText("Stopping after current step...")
+        self.cancelRequested.emit()
+
+    def reject(self) -> None:
+        if self._done:
+            super().reject()

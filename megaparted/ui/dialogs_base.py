@@ -1,135 +1,163 @@
-"""Base borderless matte dialog and in-memory chevron input widgets."""
+"""Light Matte borderless base dialog, Apply confirmation, and Disk/Partition Properties."""
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import (
-    QComboBox,
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
-    QSlider,
-    QSpinBox,
+    QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
 
-from megaparted.core.models import format_bytes
-from megaparted.ui.icons import render_svg_pixmap
-from megaparted.ui.theme import COLORS, build_dialog_qss
+from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, format_bytes
+from megaparted.ui.theme import PALETTE
 
 
-class MatteComboBox(QComboBox):
-    """QComboBox drawing its chevron in-memory without temp SVG files."""
+class ThemedDialog(QDialog):
+    """Base 100% borderless solid matte Light Mode modal dialog."""
 
-    def paintEvent(self, event) -> None:  # type: ignore[override]
-        super().paintEvent(event)
-        painter = QPainter(self)
-        pix = render_svg_pixmap("chevron_down", COLORS["muted"], 14)
-        x = self.width() - 24
-        y = (self.height() - 14) // 2
-        painter.drawPixmap(x, y, pix)
-        painter.end()
-
-
-class MatteSpinBox(QSpinBox):
-    """QSpinBox drawing up/down chevrons in-memory without temp SVG files."""
-
-    def paintEvent(self, event) -> None:  # type: ignore[override]
-        super().paintEvent(event)
-        painter = QPainter(self)
-        up_pix = render_svg_pixmap("chevron_up", COLORS["muted"], 10)
-        down_pix = render_svg_pixmap("chevron_down", COLORS["muted"], 10)
-        x = self.width() - 17
-        painter.drawPixmap(x, max(4, self.height() // 4 - 5), up_pix)
-        painter.drawPixmap(x, min(self.height() - 14, (self.height() * 3) // 4 - 5), down_pix)
-        painter.end()
-
-
-class MatteDialog(QDialog):
-    """Base 100% borderless OLED solid matte modal dialog."""
-
-    def __init__(self, title: str, parent: QWidget | None = None, width: int = 440) -> None:
+    def __init__(self, title: str, width: int = 480, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setFixedWidth(width)
-        self.setStyleSheet(build_dialog_qss())
+        self.setMinimumWidth(width)
+        self.setModal(True)
+
+        self._outer = QVBoxLayout(self)
+        self._outer.setContentsMargins(16, 16, 16, 16)
+        self._outer.setSpacing(12)
+
+        self._card = QFrame()
+        self._card.setObjectName("panelCard")
+        self.body = QVBoxLayout(self._card)
+        self.body.setContentsMargins(18, 18, 18, 18)
+        self.body.setSpacing(12)
+        self._outer.addWidget(self._card)
+
+    def add_header(self, heading: str, subtitle: str = "") -> None:
+        """Add consistent bold title and optional secondary subtitle."""
+        h = QLabel(heading)
+        h.setStyleSheet("font-size: 16px; font-weight: 700;")
+        self.body.addWidget(h)
+        if subtitle:
+            s = QLabel(subtitle)
+            s.setObjectName("mutedLabel")
+            s.setWordWrap(True)
+            self.body.addWidget(s)
+
+    def add_footer(
+        self, ok_text: str = "OK", cancel_text: str = "Cancel", danger: bool = False
+    ) -> QPushButton:
+        """Add bottom Cancel / OK action buttons (>=44px height)."""
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        if cancel_text:
+            btn_cancel = QPushButton(cancel_text)
+            btn_cancel.setMinimumHeight(44)
+            btn_cancel.clicked.connect(self.reject)
+            row.addWidget(btn_cancel)
+        btn_ok = QPushButton(ok_text)
+        btn_ok.setObjectName("dangerBtn" if danger else "primaryBtn")
+        btn_ok.setMinimumHeight(44)
+        btn_ok.clicked.connect(self.accept)
+        row.addWidget(btn_ok)
+        self.body.addLayout(row)
+        return btn_ok
 
 
-class SizeSliderRow(QWidget):
-    """Synchronized horizontal QSlider + MatteSpinBox + live human capacity readout."""
+class ConfirmApplyDialog(ThemedDialog):
+    """Single physical-write confirmation gate listing all queued Pending Operations."""
 
-    valueChanged = pyqtSignal(int)
+    def __init__(self, ops: list[QueuedOp], parent: QWidget | None = None) -> None:
+        super().__init__("Apply Pending Operations", width=520, parent=parent)
+        self.add_header(
+            f"Apply {len(ops)} Pending Operation(s)?",
+            "Physical writes will start immediately on the target disk(s). "
+            "Do not disconnect USB drives or turn off power while writing.",
+        )
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setMaximumHeight(240)
+        host = QWidget()
+        vl = QVBoxLayout(host)
+        vl.setContentsMargins(0, 0, 0, 0)
+        vl.setSpacing(6)
+        for idx, op in enumerate(ops, start=1):
+            item = QLabel(f"{idx}. {op.desc}")
+            item.setWordWrap(True)
+            item.setStyleSheet(
+                f"background-color: {PALETTE['bg_subtle']}; border-radius: 8px; padding: 8px 10px;"
+            )
+            vl.addWidget(item)
+        vl.addStretch(1)
+        scroll.setWidget(host)
+        self.body.addWidget(scroll)
+
+        self.btn_proceed = self.add_footer("Proceed", "Cancel", danger=True)
+
+
+class PropertiesDialog(ThemedDialog):
+    """Read-only Disk or Partition technical properties viewer (allowed on OS disks)."""
 
     def __init__(
-        self,
-        caption: str,
-        min_mb: int,
-        max_mb: int,
-        initial_mb: int,
-        parent: QWidget | None = None,
+        self, disk: DiskInfo, part: PartitionInfo | None, parent: QWidget | None = None
     ) -> None:
-        super().__init__(parent)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(10)
+        title = "Disk Properties" if part is None else "Partition Properties"
+        super().__init__(title, width=480, parent=parent)
+        if part is None:
+            pt = (disk.pttype or "RAW").upper()
+            if pt == "DOS":
+                pt = "MBR"
+            self.add_header(f"/dev/{disk.name}", disk.model or "Physical Storage Device")
+            rows = [
+                ("Device Path", disk.path),
+                ("Capacity", f"{disk.size_human} ({disk.size:,} bytes)"),
+                ("Partition Table", pt),
+                ("Interface", (disk.tran or "Unknown").upper()),
+                ("Serial Number", disk.serial or "-"),
+                ("OS Protection", "Write-Locked (OS Disk)" if disk.is_system else "Unlocked"),
+                ("Partitions", str(sum(1 for s in disk.layout if not s.is_unallocated))),
+            ]
+        else:
+            self.add_header(part.label or part.name, f"On /dev/{disk.name}")
+            used_txt = format_bytes(part.fs_used) if part.fs_used is not None else "Unknown"
+            free_txt = (
+                format_bytes(max(0, part.size - part.fs_used))
+                if part.fs_used is not None
+                else "Unknown"
+            )
+            align_txt = "Aligned (4K)" if part.aligned_4k else "Unaligned (Performance Risk)"
+            rows = [
+                ("Partition", "Unallocated Space" if part.is_unallocated else f"/dev/{part.name}"),
+                ("File System", "Free" if part.is_unallocated else (part.fstype or "RAW").upper()),
+                ("Capacity", f"{part.size_human} ({part.size:,} bytes)"),
+                ("Used / Free", f"{used_txt} / {free_txt}"),
+                ("Start Offset", f"{part.start_b:,} B ({part.start_b // (1024 * 1024)} MiB)"),
+                ("End Offset", f"{part.end_b:,} B"),
+                ("4K Alignment", align_txt),
+                ("Mountpoints", ", ".join(part.mountpoints) if part.mountpoints else "Unmounted"),
+                ("Flags", ", ".join(part.flags) if part.flags else "-"),
+            ]
 
-        header = QHBoxLayout()
-        header.addWidget(QLabel(caption, self))
-        header.addStretch()
-        self.lbl_human = QLabel("", self)
-        self.lbl_human.setStyleSheet(
-            f"color: {COLORS['accent_hi']}; font-weight: 700; font-size: 13px; "
-            "font-family: monospace;"
-        )
-        header.addWidget(self.lbl_human)
-        layout.addLayout(header)
+        for key, val in rows:
+            box = QFrame()
+            box.setStyleSheet(
+                f"QFrame {{ background-color: {PALETTE['bg_subtle']}; border-radius: 8px; }}"
+            )
+            hl = QHBoxLayout(box)
+            hl.setContentsMargins(10, 7, 10, 7)
+            k_lbl = QLabel(key)
+            k_lbl.setObjectName("mutedLabel")
+            v_lbl = QLabel(val)
+            v_lbl.setStyleSheet("font-weight: 600;")
+            v_lbl.setWordWrap(True)
+            hl.addWidget(k_lbl, 1)
+            hl.addWidget(v_lbl, 2)
+            self.body.addWidget(box)
 
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        self.slider = QSlider(Qt.Orientation.Horizontal, self)
-        self.spin = MatteSpinBox(self)
-        self.spin.setFixedWidth(148)
-        self.spin.setSuffix(" MB")
-        row.addWidget(self.slider, 1)
-        row.addWidget(self.spin)
-        layout.addLayout(row)
-
-        self.slider.valueChanged.connect(self._from_slider)
-        self.spin.valueChanged.connect(self._from_spin)
-        self.set_bounds(min_mb, max_mb, initial_mb)
-
-    def set_bounds(self, min_mb: int, max_mb: int, current_mb: int | None = None) -> None:
-        lo = max(1, int(min_mb))
-        hi = max(lo, int(max_mb))
-        val = hi if current_mb is None else max(lo, min(hi, int(current_mb)))
-        enabled = hi > lo
-        self.slider.blockSignals(True)
-        self.spin.blockSignals(True)
-        self.slider.setRange(lo, hi)
-        self.spin.setRange(lo, hi)
-        self.slider.setValue(val)
-        self.spin.setValue(val)
-        self.slider.setEnabled(enabled)
-        self.spin.setEnabled(enabled)
-        self.slider.blockSignals(False)
-        self.spin.blockSignals(False)
-        self.lbl_human.setText(format_bytes(val * 1024 * 1024))
-
-    def value(self) -> int:
-        return self.spin.value()
-
-    def _from_slider(self, val: int) -> None:
-        self.spin.blockSignals(True)
-        self.spin.setValue(val)
-        self.spin.blockSignals(False)
-        self.lbl_human.setText(format_bytes(val * 1024 * 1024))
-        self.valueChanged.emit(val)
-
-    def _from_spin(self, val: int) -> None:
-        self.slider.blockSignals(True)
-        self.slider.setValue(val)
-        self.slider.blockSignals(False)
-        self.lbl_human.setText(format_bytes(val * 1024 * 1024))
-        self.valueChanged.emit(val)
+        self.add_footer("Close", "")

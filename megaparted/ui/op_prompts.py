@@ -1,123 +1,226 @@
-"""Dialog prompt helpers that turn operator selections into typed QueuedOp items."""
+"""Dialog-to-QueuedOp adapters converting AOMEI user interactions into staged operations."""
 
 from __future__ import annotations
 
 import uuid
 
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QDialog, QWidget
 
 from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
-from megaparted.core.scanner import get_resize_bounds
-from megaparted.ui.dialogs_ops import FormatDialog, LabelDialog, WipeInitDialog
-from megaparted.ui.dialogs_size import CreateDialog, ResizeDialog
+from megaparted.core.scanner import MIB, get_resize_bounds
+from megaparted.core.virtual_engine import next_virtual_id
+from megaparted.ui.dialogs_merge import AllocateDialog, MergeDialog
+from megaparted.ui.dialogs_ops import (
+    ConvertPtDialog,
+    FlagsDialog,
+    FormatDialog,
+    LabelDialog,
+    WipeInitDialog,
+)
+from megaparted.ui.dialogs_size import CreateDialog, ResizeMoveDialog, SplitDialog
 
 
-def _op_id() -> str:
+def _oid() -> str:
     return uuid.uuid4().hex[:8]
 
 
-def prompt_format_op(
-    disk: DiskInfo, part: PartitionInfo, parent: QWidget
-) -> QueuedOp | None:
-    dlg = FormatDialog(part, parent)
-    if not dlg.exec():
-        return None
-    data = dlg.get_data()
-    return QueuedOp(
-        op_id=_op_id(),
-        op_type="format",
-        disk=disk.name,
-        partition=part.name,
-        desc=f"Format /dev/{part.name} ke {data['fs_type'].upper()}",
-        params=data,
-    )
+def prompt_staged_action(
+    parent: QWidget,
+    action_key: str,
+    disk: DiskInfo,
+    part: PartitionInfo | None,
+    existing_ops: list[QueuedOp],
+) -> tuple[QueuedOp | None, str]:
+    """Show dialog for action_key and return (QueuedOp | None, info_or_error_msg)."""
+    if action_key == "wipe_init":
+        dlg = WipeInitDialog(disk, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        pt, zf = dlg.values()
+        pt_lbl = "Raw Wipe" if pt == "none" else pt.upper()
+        desc = f"Wipe & Init /dev/{disk.name} -> {pt_lbl}" + (" (Zero-Fill)" if zf else "")
+        return (
+            QueuedOp(_oid(), "wipe_init", disk.name, None, desc, {"pttype": pt, "zero_fill": zf}),
+            "",
+        )
 
+    if action_key == "convert_pt":
+        dlg = ConvertPtDialog(disk, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        target = dlg.target_pttype()
+        lbl = "MBR" if target == "msdos" else "GPT"
+        return (
+            QueuedOp(
+                _oid(), "convert_pt", disk.name, None,
+                f"Convert /dev/{disk.name} -> {lbl} (Non-Destructive)",
+                {"target_pttype": target},
+            ),
+            "",
+        )
 
-def prompt_create_op(
-    disk: DiskInfo, free_seg: PartitionInfo, parent: QWidget
-) -> QueuedOp | None:
-    dlg = CreateDialog(free_seg, parent)
-    if not dlg.exec():
-        return None
-    data = dlg.get_data()
-    return QueuedOp(
-        op_id=_op_id(),
-        op_type="create",
-        disk=disk.name,
-        partition=None,
-        desc=(
-            f"Buat partisi {data['size_mb']} MB ({str(data['fs_type']).upper()}) "
-            f"di /dev/{disk.name}"
-        ),
-        params={
-            "start_b": free_seg.start_b,
-            "max_end_b": free_seg.end_b,
-            "size_mb": data["size_mb"],
-            "fs_type": data["fs_type"],
-            "label": data["label"],
-        },
-    )
+    if part is None:
+        return None, ""
 
+    if action_key == "create" and part.is_unallocated:
+        dlg = CreateDialog(part, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        sz_mb, fs, label = dlg.values()
+        vid = next_virtual_id(disk.name, existing_ops)
+        desc = f"Create {fs.upper()} ({sz_mb} MB) on /dev/{disk.name}"
+        if label:
+            desc += f" [{label}]"
+        return (
+            QueuedOp(
+                _oid(), "create", disk.name, None, desc,
+                {
+                    "virtual_id": vid,
+                    "start_b": max(MIB, part.start_b),
+                    "size_mb": sz_mb,
+                    "fs_type": fs,
+                    "label": label,
+                    "max_end_b": part.end_b,
+                },
+            ),
+            "",
+        )
 
-def prompt_resize_op(
-    disk: DiskInfo, part: PartitionInfo, parent: QWidget
-) -> QueuedOp | None:
-    bounds = get_resize_bounds(part, probe_used=True)
-    dlg = ResizeDialog(part, bounds, parent)
-    if not dlg.exec():
-        return None
-    new_mb = dlg.get_size_mb()
-    if new_mb == bounds.curr_mb:
-        return None
-    return QueuedOp(
-        op_id=_op_id(),
-        op_type="resize",
-        disk=disk.name,
-        partition=part.name,
-        desc=f"Resize /dev/{part.name} ke {new_mb} MB",
-        params={"new_size_mb": new_mb},
-    )
+    if part.is_unallocated:
+        return None, ""
 
+    if action_key == "format":
+        dlg = FormatDialog(part, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        fs, label = dlg.values()
+        return (
+            QueuedOp(
+                _oid(), "format", disk.name, part.name,
+                f"Format {part.name} -> {fs.upper()}" + (f" [{label}]" if label else ""),
+                {"fs_type": fs, "label": label},
+            ),
+            "",
+        )
 
-def prompt_label_op(
-    disk: DiskInfo, part: PartitionInfo, parent: QWidget
-) -> QueuedOp | None:
-    dlg = LabelDialog(part, parent)
-    if not dlg.exec():
-        return None
-    new_lbl = dlg.get_label()
-    return QueuedOp(
-        op_id=_op_id(),
-        op_type="label",
-        disk=disk.name,
-        partition=part.name,
-        desc=f"Ganti label /dev/{part.name} ke '{new_lbl or '-'}'",
-        params={"fs_type": part.fstype or "fat32", "new_label": new_lbl},
-    )
+    if action_key == "label":
+        dlg = LabelDialog(part, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        new_lbl = dlg.new_label()
+        return (
+            QueuedOp(
+                _oid(), "label", disk.name, part.name,
+                f"Change Label {part.name} -> '{new_lbl or '-'}'",
+                {"fs_type": part.fstype or "", "new_label": new_lbl},
+            ),
+            "",
+        )
 
+    if action_key == "flags":
+        dlg = FlagsDialog(part, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        flags = dlg.selected_flags()
+        return (
+            QueuedOp(
+                _oid(), "flags", disk.name, part.name,
+                f"Set Flags {part.name}: {', '.join(flags) or 'none'}",
+                {"flags": flags},
+            ),
+            "",
+        )
 
-def build_delete_op(disk: DiskInfo, part: PartitionInfo) -> QueuedOp:
-    return QueuedOp(
-        op_id=_op_id(),
-        op_type="delete",
-        disk=disk.name,
-        partition=part.name,
-        desc=f"Hapus partisi /dev/{part.name}",
-        params={},
-    )
+    if action_key == "delete":
+        return (
+            QueuedOp(_oid(), "delete", disk.name, part.name, f"Delete Partition {part.name}", {}),
+            "",
+        )
 
+    if action_key == "resize_move":
+        bounds = get_resize_bounds(part, probe_used=not part.is_virtual)
+        if not bounds.supported:
+            return None, bounds.reason
+        dlg = ResizeMoveDialog(part, bounds, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        new_start_b, new_size_mb = dlg.values()
+        moved = abs(new_start_b - part.start_b) >= MIB
+        op_type = "move" if moved else "resize"
+        desc = (
+            f"Move & Resize {part.name} -> {new_size_mb} MB"
+            if moved
+            else f"Resize {part.name} -> {new_size_mb} MB"
+        )
+        params = (
+            {"new_start_b": new_start_b, "new_size_mb": new_size_mb}
+            if moved
+            else {"new_size_mb": new_size_mb}
+        )
+        return QueuedOp(_oid(), op_type, disk.name, part.name, desc, params), ""
 
-def prompt_wipe_init_op(disk: DiskInfo, parent: QWidget) -> QueuedOp | None:
-    dlg = WipeInitDialog(disk, parent)
-    if not dlg.exec():
-        return None
-    data = dlg.get_data()
-    pt = str(data["pttype"]).upper()
-    return QueuedOp(
-        op_id=_op_id(),
-        op_type="wipe_init",
-        disk=disk.name,
-        partition=None,
-        desc=f"Wipe & inisialisasi /dev/{disk.name} ({pt})",
-        params=data,
-    )
+    if action_key == "split":
+        bounds = get_resize_bounds(part, probe_used=not part.is_virtual)
+        if not bounds.supported or not bounds.can_shrink:
+            return None, bounds.reason or "Partition cannot be shrunk enough to split."
+        dlg = SplitDialog(part, bounds, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        keep_mb, new_fs, new_lbl = dlg.values()
+        vid = next_virtual_id(disk.name, existing_ops)
+        desc = f"Split {part.name} ({keep_mb} MB + new {new_fs.upper()})"
+        return (
+            QueuedOp(
+                _oid(), "split", disk.name, part.name, desc,
+                {
+                    "keep_size_mb": keep_mb,
+                    "new_fs": new_fs,
+                    "new_label": new_lbl,
+                    "virtual_id": vid,
+                },
+            ),
+            "",
+        )
+
+    if action_key == "merge":
+        dlg = MergeDialog(disk, part, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        nb, folder = dlg.values()
+        if nb is None:
+            return None, "No adjacent region available to merge."
+        if nb.is_unallocated:
+            return (
+                QueuedOp(
+                    _oid(), "merge", disk.name, part.name,
+                    f"Merge {part.name} + Unallocated ({nb.size_human})",
+                    {"donor": "Unallocated", "gap_start_b": nb.start_b, "gap_end_b": nb.end_b},
+                ),
+                "",
+            )
+        return (
+            QueuedOp(
+                _oid(), "merge", disk.name, part.name,
+                f"Merge {nb.name} into {part.name}/{folder or 'merged_data'}",
+                {"donor": nb.name, "merge_folder": folder or "merged_data"},
+            ),
+            "",
+        )
+
+    if action_key == "allocate":
+        dlg = AllocateDialog(disk, part, parent)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return None, ""
+        donor, alloc_mb = dlg.values()
+        if not donor:
+            return None, "No eligible donor partition on this disk."
+        return (
+            QueuedOp(
+                _oid(), "allocate", disk.name, part.name,
+                f"Allocate {alloc_mb} MB from {donor} -> {part.name}",
+                {"donor": donor, "alloc_mb": alloc_mb},
+            ),
+            "",
+        )
+
+    return None, ""
