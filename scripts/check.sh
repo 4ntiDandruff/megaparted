@@ -33,7 +33,7 @@ echo "[*] Running ruff check..."
 ruff check .
 
 echo "[*] Checking shell & Python bytecode syntax..."
-bash -n launch.sh scripts/check.sh
+bash -n launch.sh scripts/check.sh scripts/build_deb.sh
 python3 -m compileall -q megaparted tests
 
 echo "[*] Checking line limits (<300 lines/code file)..."
