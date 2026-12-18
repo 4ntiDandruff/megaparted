@@ -96,4 +96,45 @@ def route_wave2_action(win: MainWindow, action_key: str) -> bool:
         from megaparted.ui.dialogs_boot_repair import DataRecoveryDialog
         DataRecoveryDialog(win.staging.real_disks, win).exec()
         return True
+    if action_key in {"vhd_create", "vhd_attach", "vhd_detach"}:
+        from megaparted.ui.dialogs_vhd import VirtualDiskDialog
+        dlg_v = VirtualDiskDialog(action_key, win)
+        dlg_v.exec()
+        if dlg_v.did_mutate:
+            win.start_scan()
+        return True
+    if action_key == "bootable_media":
+        from megaparted.ui.dialogs_tools_extra import BootableMediaDialog
+        dlg_u = BootableMediaDialog(win.staging.real_disks, win)
+        dlg_u.exec()
+        if dlg_u.did_mutate:
+            win.start_scan()
+        return True
+    if action_key == "extend_wizard":
+        from PyQt6.QtWidgets import QDialog
+
+        from megaparted.ui.dialogs_adjust import OneClickAdjustDialog
+        from megaparted.ui.dialogs_tools_extra import ExtendWizardDialog
+        ew = ExtendWizardDialog(win.staging.sim_disks, win)
+        if ew.exec() == QDialog.DialogCode.Accepted:
+            ed, ep = ew.selected_target()
+            if ed and ep:
+                adj = OneClickAdjustDialog(ed, ep, win)
+                if adj.exec() == QDialog.DialogCode.Accepted:
+                    for op in adj.planned_ops():
+                        win.enqueue_op(op)
+        return True
+    if action_key == "users_groups":
+        from megaparted.ui.dialogs_tools_extra import UsersGroupsDialog
+        UsersGroupsDialog(win).exec()
+        return True
+    if action_key == "hw_readiness":
+        from megaparted.ui.dialogs_tools_extra import ReadinessDialog
+        ReadinessDialog(win).exec()
+        return True
+    if action_key == "dynamic_disk":
+        win.banners.show_notice(
+            "Linux LVM/MDADM volumes are read-only; use Basic GPT/MBR disks for partitioning."
+        )
+        return True
     return False

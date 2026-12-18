@@ -1,10 +1,10 @@
-# BRIEF: MegaParted v0.5.0
+# BRIEF: MegaParted v1.0.0
 
 ## Masalah Nyata & Pengguna
 - **Pengguna**: Teknisi perangkat keras laptop & ponsel pada workstation Linux desktop (X11/Wayland) di meja servis.
 - **Masalah**: Kebutuhan pengelola partisi dan alat servis storage lengkap bergaya AOMEI Partition Assistant (multi-disk overview, simulasi staging virtual, geometri penuh, konversi MBR <-> GPT, diagnostik S.M.A.R.T./Surface Test, kloning tahan bad-sector, pemulihan partisi terhapus, serta utilitas servis Windows) secara 100% native Linux tanpa webview dan tanpa risiko menimpa disk OS aktif.
 
-## Lingkup Aktual (In Scope - v0.5.0)
+## Lingkup Aktual (In Scope - v1.0.0)
 - **Antarmuka 3 Zona Gaya AOMEI (Full English, Light Mode Solid Matte 100% Borderless)**:
   - Top Toolbar (`Apply`, `Undo`, `Redo`, `Discard`, `Refresh`, `Clone`, `Recover`, `Win Tools`, `Health`, `Surface`, `Check FS`), Left Contextual Sidebar + `Pending Operations`, Right Split (Volume Table + usage bar + Stacked Multi-Disk Map + Right-Click Context Menu), Status Bar, visual ruler + drag bar di dialog ukuran dengan toggle satuan terpadu `GB`/`MB` (`.000`), serta ikon Solid Matte native.
 - **Virtual Staging Engine**: simulasi murni antrean berantai (`virt:<disk>:<seq>`) + `Undo`/`Redo`/`Discard` + resolusi otomatis saat `Apply`.

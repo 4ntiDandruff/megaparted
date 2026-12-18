@@ -3,6 +3,19 @@
 Semua perubahan penting pada proyek ini dicatat dalam berkas ini.
 Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mematuhi [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-19
+
+### Added
+- Shell 3 zona identik AOMEI v10.10-v11.0 (Opsi A Solid Matte borderless): Royal Blue 2 lapis (`#2D54FF`/`#2D66FF`), badge oranye `Apply` (`#1530A5`/`#FF8E47`), 9 tab kategori dropdown popover (`Clone`, `Convert`, `Free up`, `Recover`, `Wipe`, `Test`, `Tools`, `Virtual Disk`, `Backup`), menu hamburger (`Settings`, `Copy Logs`, `About`), serta dialog banner Royal Blue (`#2665FF`).
+- Right Contextual Sidebar (`284px`) dengan `UsagePieWidget` dan `InlineInspectorPanel` (`Properties` / `Properties & Health`, tombol kembali, salin clipboard, dan kartu S.M.A.R.T. inline).
+- Sensor suhu disk non-blocking (`temp_probe.py`: `hwmon` sysfs + fallback `smartctl`), tabel 7 kolom AOMEI dengan tombol toggle kolom, serta Disk Map 3-state usage bar (`#93A5C1`/`#2568FF`/`#F63F42`) + pil suhu live `°C`.
+- Operasi inti baru: `1-Click Adjust Space` (`dialogs_adjust.py`), `Quick Partition` 1-9 dengan shortcut angka `1..9` + lock/unlock + preview (`ops_quick.py`, `dialogs_quick.py`), submenu `Advanced >` 12 item (`ops_advanced_extra.py`, `dialogs_advanced.py`), serta `Pending Operations` & `Operation Progress` 2 kolom dual progress bar.
+- Suite Wave 2 native Linux: `Disk Speed Test` Simple + Pro Mode (`ops_speed.py`, `dialogs_speed.py`), upgrade `Disk Surface Test` grid 20x10 + Quick Check (`dialog_surface.py`), 4-Method Wipe + `Shred Files` + `SSD Secure Erase` (`ops_wipe.py`, `dialogs_wipe.py`), `Free up` (`Disk Space Analyzer`, `Duplicate Files Finder` SHA-256, `Delete Large Files`, `PC Cleaner`, `App/Folder Mover` symlink), `Backup & Restore` (`partclone`/`dd` + `zstd`), `Clone Settings` & `Migrate OS`, `Recover Data` (`photorec`), `Boot Repair`, `Virtual Disk` (`VHD/VHDX/IMG/QCOW2`), `Make Bootable Media`, `Extend Wizard`, `Users & Groups`, `Hardware/Win11 Readiness`, serta upgrade 2 kolom + 7 ikon `UEFI Boot Manager` dengan backup/restore JSON.
+
+### Changed
+- Layout utama dibalik ke kanan untuk sidebar kontekstual sesuai AOMEI v10.10-v11.0; seluruh berkas tetap modular (`<300` baris/berkas) dan 100% patuh R3 borderless.
+- Paket Debian `megaparted_1.0.0_all.deb` dibentuk lewat `scripts/build_deb.sh` dengan total 133 tes otomatis (127 unit/UI + 6 kernel loopback E2E).
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -136,3 +137,40 @@ def delete_uefi_entry(boot_num: str) -> str:
     clean = _validate_boot_id(boot_num)
     _run_efi(["-b", clean, "-B"], f"Failed to delete Boot{clean}")
     return f"Deleted UEFI boot entry Boot{clean}"
+
+
+def export_uefi_state_json(state: EfiBootState) -> str:
+    """Serialize UEFI BootOrder & entries to portable JSON backup."""
+    payload = {
+        "current": state.current,
+        "next_boot": state.next_boot,
+        "order": list(state.order),
+        "entries": [
+            {"boot_num": e.boot_num, "label": e.label, "active": e.active, "path_info": e.path_info}
+            for e in state.entries
+        ],
+    }
+    return json.dumps(payload, indent=2)
+
+
+def parse_uefi_backup_json(raw: str) -> list[str]:
+    """Validate and extract UEFI BootOrder IDs from a JSON backup."""
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise DiskEngineError(ERR_INVALID_DEVICE, f"Invalid UEFI backup JSON: {exc}") from exc
+    order = data.get("order")
+    if not isinstance(order, list) or not order:
+        raise DiskEngineError(ERR_INVALID_DEVICE, "UEFI backup JSON contains empty boot order.")
+    return [_validate_boot_id(str(x)) for x in order]
+
+
+def reboot_to_uefi_firmware() -> str:
+    """Request systemd reboot directly into UEFI Firmware Setup."""
+    res = subprocess.run(
+        [*priv_prefix(), "systemctl", "reboot", "--firmware-setup"],
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Firmware reboot failed: {res.stderr.strip()}")
+    return "Rebooting into UEFI Firmware Setup..."

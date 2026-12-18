@@ -1,4 +1,4 @@
-# RUNBOOK: MegaParted v0.5.0
+# RUNBOOK: MegaParted v1.0.0
 
 ## Pagar Merah Insiden (Baca Dulu Sebelum Tindakan)
 1. **DILARANG** memutus daya, mencabut USB, atau menghentikan paksa proses `sfdisk --move-data`, `resize2fs`, `ntfsresize`, `sgdisk`, atau `parted` saat fase tulis `Apply`.
