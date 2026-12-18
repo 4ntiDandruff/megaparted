@@ -62,7 +62,7 @@ def _sample_disks() -> list[DiskInfo]:
 @pytest.mark.usefixtures("qt_app")
 def test_theme_light_matte_borderless_and_solid_icons() -> None:
     qss = build_stylesheet()
-    assert PALETTE["bg_canvas"] == "#EAEEF3"
+    assert PALETTE["bg_canvas"] == "#E8EEF5"
     assert PALETTE["bg_panel"] == "#FFFFFF"
     assert "box-shadow" not in qss.lower()
     assert "backdrop-filter" not in qss.lower()
@@ -210,3 +210,56 @@ def test_v04_dialogs_and_dynamic_tool_capabilities_gating() -> None:
     ):
         assert dlg.windowTitle()
         dlg.close()
+
+
+@pytest.mark.usefixtures("qt_app")
+def test_ui_polish_draggable_resize_status_bar_and_smart_cards() -> None:
+    from megaparted.core.models import ResizeBounds, SmartHealthInfo
+    from megaparted.ui.dialogs_diag import SmartHealthDialog
+    from megaparted.ui.dialogs_size import ResizeMoveDialog
+
+    disks = _sample_disks()
+    usb_p1 = disks[1].layout[0]
+    bounds = ResizeBounds(
+        supported=True, fstype="ext4", curr_bytes=500 * MIB,
+        min_bytes=200 * MIB, max_bytes=999 * MIB, curr_mb=500, min_mb=200, max_mb=999,
+        can_shrink=True, used_bytes=100 * MIB,
+    )
+    dlg = ResizeMoveDialog(usb_p1, bounds)
+    # Simulate interactive bar drag emitting (before_mb=150, size_mb=400)
+    dlg._preview.rangeChanged.emit(150, 400)
+    assert dlg.spin_before.value() == 150
+    assert dlg.spin_size.value() == 400
+    assert dlg.spin_after.value() == dlg._total_zone_mb - 550
+    dlg.close()
+
+    # Verify BottomStatusBar & Sidebar Target Card / Inline Queue Footer
+    win = MainWindow(auto_scan=False)
+    win.load_disks(disks)
+    win._on_selection_changed("sdb", usb_p1)
+    assert "/dev/sdb1" in win.status_bar.lbl_left.text()
+    assert "4K Aligned" in win.status_bar.lbl_left.text()
+    assert "Root Ready" in win.status_bar.lbl_right.text()
+    assert win.sidebar.lbl_target.text() == "/dev/sdb1"
+    assert win.sidebar._q_footer.isHidden() is True
+
+    op = QueuedOp("1", "label", "sdb", "sdb1", "Label sdb1 -> WORK", {"label": "WORK"})
+    assert win.enqueue_op(op) is True
+    assert win.sidebar._q_footer.isHidden() is False
+    assert "Apply (1)" in win.sidebar.btn_side_apply.text()
+    win.close()
+
+    # Verify SmartHealthDialog 4 telemetry cards
+    sdlg = SmartHealthDialog(disks[0])
+    sdlg._worker.wait(1000)
+    sdlg._on_ready(SmartHealthInfo(
+        disk="nvme0n1", model="NVMe Test", serial="SN-1234",
+        health_passed=True, temperature_c=41, power_on_hours=1250, wear_percent=4,
+        reallocated_sectors=0, pending_sectors=0, uncorrectable_sectors=0,
+        summary="PASSED", attributes=[("Temperature", "41 C", "OK")],
+    ))
+    assert sdlg.card_health.lbl_val.text() == "PASSED"
+    assert sdlg.card_temp.lbl_val.text() == "41 C"
+    assert sdlg.card_poh.lbl_val.text() == "1,250 hrs"
+    assert sdlg.card_wear.lbl_val.text() == "4%"
+    sdlg.close()

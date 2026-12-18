@@ -5,8 +5,8 @@ from __future__ import annotations
 import subprocess
 from collections.abc import Callable
 
-from PyQt6.QtCore import QPoint, Qt
-from PyQt6.QtWidgets import QApplication, QDialog, QMainWindow, QSplitter, QVBoxLayout, QWidget
+from PyQt6.QtCore import QPoint
+from PyQt6.QtWidgets import QApplication, QDialog, QMainWindow
 
 from megaparted import __version__
 from megaparted.core.errors import DiskEngineError
@@ -20,6 +20,7 @@ from megaparted.ui.disk_map import StackedDiskMapWidget
 from megaparted.ui.op_prompts import prompt_staged_action, run_immediate_action
 from megaparted.ui.progress_dialog import ExecutionProgressDialog
 from megaparted.ui.staging_state import StagingController
+from megaparted.ui.status_bar import BottomStatusBar, build_and_wire_window
 from megaparted.ui.theme import build_stylesheet
 from megaparted.ui.top_toolbar import StatusBannerArea, TopToolbar
 from megaparted.ui.volume_table import VolumeTableWidget
@@ -28,6 +29,13 @@ from megaparted.workers.task_worker import QueueWorker, ScanWorker
 
 class MainWindow(QMainWindow):
     """3-zone AOMEI-style Linux Partition Manager window."""
+
+    toolbar: TopToolbar
+    banners: StatusBannerArea
+    sidebar: ActionSidebar
+    volume_table: VolumeTableWidget
+    disk_map: StackedDiskMapWidget
+    status_bar: BottomStatusBar
 
     def __init__(
         self,
@@ -38,8 +46,8 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self.setWindowTitle(f"MegaParted {__version__} - Partition Assistant")
-        self.resize(1300, 790)
-        self.setMinimumSize(1020, 620)
+        self.resize(1320, 810)
+        self.setMinimumSize(1040, 640)
         if isinstance(app := QApplication.instance(), QApplication) and not app.styleSheet():
             app.setStyleSheet(build_stylesheet())
 
@@ -54,51 +62,9 @@ class MainWindow(QMainWindow):
         self._queue_worker: QueueWorker | None = None
         self._progress_dlg: ExecutionProgressDialog | None = None
 
-        self._build_ui()
+        self._shortcuts = build_and_wire_window(self)
         if auto_scan:
             self.start_scan()
-
-    def _build_ui(self) -> None:
-        central = QWidget()
-        self.setCentralWidget(central)
-        root = QVBoxLayout(central)
-        root.setContentsMargins(10, 10, 10, 10)
-        root.setSpacing(8)
-
-        self.toolbar = TopToolbar()
-        tb = self.toolbar
-        for sig, slot in (
-            (tb.applyClicked, self.apply_queue), (tb.undoClicked, self.undo_staging),
-            (tb.redoClicked, self.redo_staging), (tb.discardClicked, self.discard_staging),
-            (tb.refreshClicked, self.start_scan), (tb.cloneClicked, self._handle_toolbar_clone),
-            (tb.recoverClicked, lambda: self.handle_action("recover_part")),
-            (tb.winToolsClicked, lambda: self.handle_action("win_tools")),
-            (tb.healthClicked, lambda: self.handle_action("smart_health")),
-            (tb.surfaceClicked, lambda: self.handle_action("surface_test")),
-            (tb.checkClicked, lambda: self.handle_action("check_fs")),
-        ):
-            sig.connect(slot)
-        root.addWidget(tb)
-
-        self.banners = StatusBannerArea()
-        self.banners.pkexecRequested.connect(self._relaunch_pkexec)
-        root.addWidget(self.banners)
-
-        hs, vs = QSplitter(Qt.Orientation.Horizontal), QSplitter(Qt.Orientation.Vertical)
-        self.sidebar = sb = ActionSidebar()
-        sb.actionTriggered.connect(self.handle_action)
-        sb.removeOpRequested.connect(self.remove_queued_op)
-        sb.undoDeleteRequested.connect(self.undo_remove_op)
-        self.volume_table, self.disk_map = VolumeTableWidget(), StackedDiskMapWidget()
-        for v in (self.volume_table, self.disk_map):
-            v.selectionChanged.connect(self._on_selection_changed)
-            v.contextMenuRequested.connect(self._show_context_menu)
-            vs.addWidget(v)
-        vs.setSizes([360, 320])
-        hs.addWidget(sb)
-        hs.addWidget(vs)
-        hs.setSizes([270, 990])
-        root.addWidget(hs, 1)
 
     def _relaunch_pkexec(self) -> None:
         try:
@@ -114,16 +80,12 @@ class MainWindow(QMainWindow):
         if not self._selected_disk and self.staging.sim_disks:
             self._selected_disk, self._selected_part = self.staging.sim_disks[0].name, None
         self._sync_all_views()
-        self.toolbar.lbl_status.setText(f"{len(disks)} disk(s) detected")
 
     def start_scan(self) -> None:
         if self._busy:
             return
         self._busy = True
-        self.toolbar.update_state(
-            len(self.staging.pending_ops), self.staging.can_undo, self.staging.can_redo,
-            True, status_text="Scanning disks...", caps=self.caps,
-        )
+        self._sync_chrome(*self._find_selected())
         kw: dict[str, object] = {"parent": self}
         if self._scanner_fn:
             kw["scanner_fn"] = self._scanner_fn
@@ -154,12 +116,16 @@ class MainWindow(QMainWindow):
                 return disk, seg
         return disk, None
 
-    def _update_toolbar(self, disk: DiskInfo | None, part: PartitionInfo | None) -> None:
+    def _sync_chrome(self, disk: DiskInfo | None, part: PartitionInfo | None) -> None:
         self.toolbar.update_state(
             len(self.staging.pending_ops), self.staging.can_undo, self.staging.can_redo,
             self._busy, has_disk=disk is not None,
             has_part=part is not None and not part.is_unallocated and not part.is_virtual,
             caps=self.caps,
+        )
+        self.status_bar.update_state(
+            disk, part, len(self.staging.sim_disks),
+            len(self.staging.pending_ops), self._priv_ok, self._busy,
         )
 
     def _sync_all_views(self) -> None:
@@ -170,7 +136,7 @@ class MainWindow(QMainWindow):
         self.disk_map.set_disks(sim, self._selected_disk, part)
         self.sidebar.set_context(disk, part, self._priv_ok, self._busy, self.caps)
         self.sidebar.set_queue(self.staging.pending_ops, self._busy)
-        self._update_toolbar(disk, part)
+        self._sync_chrome(disk, part)
 
     def _on_selection_changed(self, disk_name: str, part: PartitionInfo | None) -> None:
         self._selected_disk, self._selected_part = disk_name, part
@@ -178,7 +144,25 @@ class MainWindow(QMainWindow):
         self.volume_table.select_item(disk_name, matched)
         self.disk_map.set_selection(disk_name, matched)
         self.sidebar.set_context(disk, matched, self._priv_ok, self._busy, self.caps)
-        self._update_toolbar(disk, matched)
+        self._sync_chrome(disk, matched)
+
+    def _on_item_activated(self, disk_name: str, part: PartitionInfo | None) -> None:
+        self._on_selection_changed(disk_name, part)
+        disk, matched = self._find_selected()
+        if disk is None or self._busy:
+            return
+        if matched is not None and matched.is_unallocated and not disk.is_system and self._priv_ok:
+            self.handle_action("create")
+        else:
+            self.handle_action("properties")
+
+    def _on_delete_shortcut(self) -> None:
+        disk, part = self._find_selected()
+        if (
+            disk and part and not part.is_unallocated
+            and not disk.is_system and self._priv_ok and not self._busy
+        ):
+            self.handle_action("delete")
 
     def _show_context_menu(self, disk_name: str, part: PartitionInfo | None, pos: QPoint) -> None:
         self._on_selection_changed(disk_name, part)
@@ -235,6 +219,12 @@ class MainWindow(QMainWindow):
             self.handle_action("clone_part")
         elif d:
             self.handle_action("clone_disk")
+
+    def _handle_wizard_click(self, key: str) -> None:
+        if key == "clone":
+            self._handle_toolbar_clone()
+        else:
+            self.handle_action(key)
 
     def handle_action(self, action_key: str) -> None:
         if self._busy:

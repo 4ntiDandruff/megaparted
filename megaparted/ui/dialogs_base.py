@@ -161,3 +161,30 @@ class PropertiesDialog(ThemedDialog):
             self.body.addWidget(box)
 
         self.add_footer("Close", "")
+
+
+class MetricCard(QFrame):
+    """Solid matte 2-layer telemetry card (12px muted caption + 16px bold value)."""
+
+    def __init__(self, caption: str, value: str = "-", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(12, 10, 12, 10)
+        lay.setSpacing(4)
+        self.lbl_cap = QLabel(caption)
+        self.lbl_cap.setObjectName("mutedLabel")
+        self.lbl_val = QLabel(value)
+        self.lbl_val.setStyleSheet("font-size: 16px; font-weight: 700;")
+        lay.addWidget(self.lbl_cap)
+        lay.addWidget(self.lbl_val)
+        self.set_value(value)
+
+    def set_value(
+        self, text: str, bg: str | None = None, fg: str | None = None
+    ) -> None:
+        """Update card readout text and optional semantic tint background/foreground."""
+        bg_c = bg or PALETTE["bg_subtle"]
+        fg_c = fg or PALETTE["text_primary"]
+        self.setStyleSheet(f"MetricCard {{ background-color: {bg_c}; border-radius: 10px; }}")
+        self.lbl_val.setText(text)
+        self.lbl_val.setStyleSheet(f"font-size: 16px; font-weight: 700; color: {fg_c};")

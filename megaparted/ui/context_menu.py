@@ -23,7 +23,7 @@ class ActionSpec:
     label: str
     icon: str
     enabled: bool
-    color: str = PALETTE["text_primary"]
+    color: str = PALETTE["text_secondary"]
     tooltip: str = ""
 
 
@@ -57,18 +57,12 @@ def compute_actions(
             ),
             ActionSpec(
                 "recover_part", "Partition Recovery", "recover", readable and has_td,
-                PALETTE["warning"], "" if has_td else missing_tool_hint("testdisk"),
+                tooltip="" if has_td else missing_tool_hint("testdisk"),
             ),
-            ActionSpec("wipe_init", "Wipe && Initialize Disk", "wipe", writable, PALETTE["danger"]),
             ActionSpec("convert_pt", conv_label, "convert", can_conv),
-            ActionSpec(
-                "smart_health", "Disk Health (S.M.A.R.T.)",
-                "health", readable, PALETTE["success"],
-            ),
-            ActionSpec(
-                "surface_test", "Surface Test (Read-Only)",
-                "surface", readable, PALETTE["accent"],
-            ),
+            ActionSpec("smart_health", "Disk Health (S.M.A.R.T.)", "health", readable),
+            ActionSpec("surface_test", "Surface Test (Read-Only)", "surface", readable),
+            ActionSpec("wipe_init", "Wipe && Initialize Disk", "wipe", writable, PALETTE["danger"]),
             ActionSpec("properties", "Disk Properties", "info", not busy),
         ]
 
@@ -96,17 +90,17 @@ def compute_actions(
 
     return "PARTITION OPERATIONS", [
         ActionSpec("resize_move", "Resize/Move Partition", "resize", can_resize, PALETTE["accent"]),
-        ActionSpec(
-            "clone_part", "Clone Partition", "clone", can_clone_p, PALETTE["accent"],
-            "" if has_clone else missing_tool_hint("ddrescue"),
-        ),
         ActionSpec("split", "Split Partition", "split", can_split),
         ActionSpec("merge", "Merge Partitions", "merge", can_merge),
         ActionSpec("allocate", "Allocate Free Space", "allocate", can_alloc),
+        ActionSpec(
+            "clone_part", "Clone Partition", "clone", can_clone_p,
+            tooltip="" if has_clone else missing_tool_hint("ddrescue"),
+        ),
         ActionSpec("format", "Format Partition", "format", writable),
         ActionSpec("label", "Change Label", "label", can_label),
         ActionSpec("flags", "Change Flags", "flags", writable),
-        ActionSpec("check_fs", "Check Partition", "check", can_check, PALETTE["success"]),
+        ActionSpec("check_fs", "Check Partition", "check", can_check),
         ActionSpec("delete", "Delete Partition", "delete", writable, PALETTE["danger"]),
         ActionSpec("properties", "Properties", "info", not busy),
     ]

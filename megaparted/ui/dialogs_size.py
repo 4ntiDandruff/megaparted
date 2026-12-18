@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRect, Qt
-from PyQt6.QtGui import QColor, QPainter, QPaintEvent
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
@@ -19,55 +18,17 @@ from megaparted.core.ops_partition import MIN_CREATE_MB
 from megaparted.core.scanner import MIB
 from megaparted.ui.dialogs_base import ThemedDialog
 from megaparted.ui.dialogs_ops import FORMAT_FS_CHOICES
-from megaparted.ui.theme import PALETTE, fs_stripe_color
-
-
-class _RangePreviewBar(QWidget):
-    """Visual AOMEI-style proportional preview showing Before Gap, Partition, and After Gap."""
-
-    def __init__(self, fstype: str | None, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._fstype, self._total, self._before, self._size, self._used = fstype, 100, 0, 100, 0
-        self.setMinimumHeight(42)
-
-    def set_metrics(self, total: int, before: int, size: int, used: int = 0) -> None:
-        self._total, self._before = max(1, total), max(0, before)
-        self._size, self._used = max(1, size), max(0, used)
-        self.update()
-
-    def paintEvent(self, _event: QPaintEvent) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        w, h = self.width(), self.height()
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(PALETTE["bg_canvas"]))
-        p.drawRoundedRect(QRect(0, 0, w, h), 8, 8)
-
-        x = int((self._before / self._total) * w)
-        pw = max(12, int((self._size / self._total) * w))
-        if x + pw > w:
-            pw = max(12, w - x)
-
-        stripe = fs_stripe_color(self._fstype, False, False)
-        p.setBrush(QColor(PALETTE["bg_selected"]))
-        p.drawRoundedRect(QRect(x, 2, pw, h - 4), 6, 6)
-        p.setBrush(QColor(stripe))
-        p.drawRoundedRect(QRect(x, 2, pw, 6), 3, 3)
-
-        if self._used > 0:
-            uw = min(pw - 4, max(4, int((self._used / self._total) * w)))
-            p.setBrush(QColor(stripe))
-            p.drawRoundedRect(QRect(x + 2, h - 9, uw, 5), 2, 2)
-        p.end()
+from megaparted.ui.resize_slider import DraggableResizeBar
+from megaparted.ui.theme import PALETTE
 
 
 class ResizeMoveDialog(ThemedDialog):
-    """AOMEI-style Resize/Move Partition dialog with before/size/after MB controls & preview."""
+    """AOMEI-style Resize/Move Partition dialog with interactive drag bar & MB spinboxes."""
 
     def __init__(
         self, part: PartitionInfo, bounds: ResizeBounds, parent: QWidget | None = None
     ) -> None:
-        super().__init__("Resize/Move Partition", width=520, parent=parent)
+        super().__init__("Resize/Move Partition", width=540, parent=parent)
         self._part = part
         self._bounds = bounds
         self._syncing = False
@@ -85,8 +46,12 @@ class ResizeMoveDialog(ThemedDialog):
             f"Min Safe Size: {bounds.min_mb} MB",
         )
 
-        self._preview = _RangePreviewBar(part.fstype)
+        self._preview = DraggableResizeBar(part.fstype)
         self.body.addWidget(self._preview)
+
+        hint = QLabel("Drag the blue handles to resize, or drag the partition bar to move.")
+        hint.setObjectName("mutedLabel")
+        self.body.addWidget(hint)
 
         self.spin_before = self._spin_row(
             "Unallocated Space Before (MB):", 0, max(0, self._total_zone_mb - bounds.min_mb),
@@ -101,21 +66,16 @@ class ResizeMoveDialog(ThemedDialog):
             init_after,
         )
 
-        self.slider_size = QSlider(Qt.Orientation.Horizontal)
-        self.slider_size.setRange(bounds.min_mb, self._total_zone_mb)
-        self.slider_size.setValue(bounds.curr_mb)
-        self.body.addWidget(self.slider_size)
-
         if bounds.reason:
             note = QLabel(bounds.reason)
             note.setObjectName("mutedLabel")
             note.setWordWrap(True)
             self.body.addWidget(note)
 
+        self._preview.rangeChanged.connect(self._on_bar_dragged)
         self.spin_before.valueChanged.connect(self._on_before_changed)
         self.spin_size.valueChanged.connect(self._on_size_changed)
         self.spin_after.valueChanged.connect(self._on_after_changed)
-        self.slider_size.valueChanged.connect(self.spin_size.setValue)
         self._refresh_preview()
         self.add_footer("OK", "Cancel")
 
@@ -126,6 +86,8 @@ class ResizeMoveDialog(ThemedDialog):
         sp.setRange(lo, max(lo, hi))
         sp.setValue(max(lo, min(val, max(lo, hi))))
         sp.setSuffix(" MB")
+        sp.setAlignment(Qt.AlignmentFlag.AlignRight)
+        sp.setMinimumWidth(144)
         row.addWidget(lbl, 1)
         row.addWidget(sp)
         self.body.addLayout(row)
@@ -133,8 +95,21 @@ class ResizeMoveDialog(ThemedDialog):
 
     def _refresh_preview(self) -> None:
         self._preview.set_metrics(
-            self._total_zone_mb, self.spin_before.value(), self.spin_size.value(), self._used_mb
+            self._total_zone_mb,
+            self.spin_before.value(),
+            self.spin_size.value(),
+            self._bounds.min_mb,
+            self._used_mb,
         )
+
+    def _on_bar_dragged(self, before: int, size: int) -> None:
+        if self._syncing:
+            return
+        self._syncing = True
+        self.spin_before.setValue(before)
+        self.spin_size.setValue(size)
+        self.spin_after.setValue(max(0, self._total_zone_mb - before - size))
+        self._syncing = False
 
     def _on_before_changed(self, before: int) -> None:
         if self._syncing:
@@ -143,7 +118,6 @@ class ResizeMoveDialog(ThemedDialog):
         max_sz = max(self._bounds.min_mb, self._total_zone_mb - before)
         sz = min(self.spin_size.value(), max_sz)
         self.spin_size.setValue(sz)
-        self.slider_size.setValue(sz)
         self.spin_after.setValue(max(0, self._total_zone_mb - before - sz))
         self._syncing = False
         self._refresh_preview()
@@ -157,7 +131,6 @@ class ResizeMoveDialog(ThemedDialog):
             before = max(0, self._total_zone_mb - sz)
             self.spin_before.setValue(before)
         self.spin_after.setValue(max(0, self._total_zone_mb - before - sz))
-        self.slider_size.setValue(sz)
         self._syncing = False
         self._refresh_preview()
 
@@ -171,7 +144,6 @@ class ResizeMoveDialog(ThemedDialog):
             before = 0
             sz = max(self._bounds.min_mb, self._total_zone_mb - after)
             self.spin_size.setValue(sz)
-            self.slider_size.setValue(sz)
         self.spin_before.setValue(before)
         self._syncing = False
         self._refresh_preview()

@@ -24,7 +24,7 @@ from megaparted.core.models import (
     SmartHealthInfo,
     SurfaceTestProgress,
 )
-from megaparted.ui.dialogs_base import ThemedDialog
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
 from megaparted.ui.theme import PALETTE
 from megaparted.workers.diag_worker import FsCheckWorker, SmartWorker, SurfaceTestWorker
 
@@ -33,26 +33,29 @@ class SmartHealthDialog(ThemedDialog):
     """Read-only S.M.A.R.T. health telemetry viewer (allowed on active OS disks)."""
 
     def __init__(self, disk: DiskInfo, parent: QWidget | None = None) -> None:
-        super().__init__(f"Disk Health (S.M.A.R.T.) - /dev/{disk.name}", width=580, parent=parent)
-        self.add_header(f"/dev/{disk.name}", disk.model or "Physical Storage Device")
+        super().__init__(f"Disk Health (S.M.A.R.T.) - /dev/{disk.name}", width=620, parent=parent)
+        self._disk_model = disk.model or "Physical Storage Device"
+        self.add_header(f"/dev/{disk.name}", self._disk_model)
 
-        self.lbl_banner = QLabel("Reading S.M.A.R.T. telemetry...")
-        self.lbl_banner.setStyleSheet(
-            f"background-color: {PALETTE['bg_subtle']}; border-radius: 8px; "
-            "padding: 10px; font-weight: 700;"
-        )
-        self.body.addWidget(self.lbl_banner)
+        cards = QHBoxLayout()
+        cards.setSpacing(10)
+        self.card_health = MetricCard("Health Status", "Reading...")
+        self.card_temp = MetricCard("Temperature", "-")
+        self.card_poh = MetricCard("Power-On Hours", "-")
+        self.card_wear = MetricCard("Wear Used", "-")
+        for c in (self.card_health, self.card_temp, self.card_poh, self.card_wear):
+            cards.addWidget(c, 1)
+        self.body.addLayout(cards)
 
-        self.lbl_metrics = QLabel("")
-        self.lbl_metrics.setObjectName("mutedLabel")
-        self.lbl_metrics.setWordWrap(True)
-        self.body.addWidget(self.lbl_metrics)
+        self.lbl_serial = QLabel("Reading S.M.A.R.T. telemetry...")
+        self.lbl_serial.setObjectName("mutedLabel")
+        self.body.addWidget(self.lbl_serial)
 
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Attribute", "Value", "Status"])
         self.tree.setRootIsDecorated(False)
         self.tree.setAlternatingRowColors(True)
-        self.tree.setMinimumHeight(220)
+        self.tree.setMinimumHeight(230)
         hdr = self.tree.header()
         assert hdr is not None
         hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -68,33 +71,39 @@ class SmartHealthDialog(ThemedDialog):
 
     def _on_ready(self, info: SmartHealthInfo) -> None:
         if info.health_passed is True:
-            bg, fg = PALETTE["success_soft"], PALETTE["success"]
+            self.card_health.set_value("PASSED", PALETTE["success_soft"], PALETTE["success"])
         elif info.health_passed is False:
-            bg, fg = PALETTE["danger_soft"], PALETTE["danger"]
+            self.card_health.set_value("FAILED", PALETTE["danger_soft"], PALETTE["danger"])
         else:
-            bg, fg = PALETTE["warning_soft"], PALETTE["warning"]
-        self.lbl_banner.setText(f"Health Status: {info.summary}")
-        self.lbl_banner.setStyleSheet(
-            f"background-color: {bg}; color: {fg}; border-radius: 8px; "
-            "padding: 10px; font-weight: 700;"
+            self.card_health.set_value("UNKNOWN", PALETTE["warning_soft"], PALETTE["warning"])
+
+        t = info.temperature_c
+        t_fg = (
+            PALETTE["danger"] if (t or 0) >= 70
+            else (PALETTE["warning"] if (t or 0) >= 55 else None)
         )
-        temp_s = f"{info.temperature_c} C" if info.temperature_c is not None else "-"
+        self.card_temp.set_value(f"{t} C" if t is not None else "-", fg=t_fg)
         poh_s = f"{info.power_on_hours:,} hrs" if info.power_on_hours is not None else "-"
-        wear_s = f"{info.wear_percent}%" if info.wear_percent is not None else "-"
-        self.lbl_metrics.setText(
-            f"Serial: {info.serial}   |   Temperature: {temp_s}   |   "
-            f"Power-On Hours: {poh_s}   |   Wear Used: {wear_s}"
+        self.card_poh.set_value(poh_s)
+        w = info.wear_percent
+        w_fg = (
+            PALETTE["danger"] if (w or 0) >= 90
+            else (PALETTE["warning"] if (w or 0) >= 70 else PALETTE["success"])
         )
+        w_col = w_fg if w is not None else None
+        self.card_wear.set_value(f"{w}%" if w is not None else "-", fg=w_col)
+
+        self.lbl_serial.setText(f"Serial: {info.serial}   ·   Summary: {info.summary}")
         self.tree.clear()
         for attr, val, status in info.attributes:
-            self.tree.addTopLevelItem(QTreeWidgetItem([attr, val, status]))
+            item = QTreeWidgetItem([attr, val, status])
+            item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            self.tree.addTopLevelItem(item)
 
     def _on_failed(self, err: str) -> None:
-        self.lbl_banner.setText(err)
-        self.lbl_banner.setStyleSheet(
-            f"background-color: {PALETTE['danger_soft']}; color: {PALETTE['danger']}; "
-            "border-radius: 8px; padding: 10px;"
-        )
+        self.card_health.set_value("ERROR", PALETTE["danger_soft"], PALETTE["danger"])
+        self.lbl_serial.setText(err)
+        self.lbl_serial.setStyleSheet(f"color: {PALETTE['danger']}; font-size: 12px;")
 
     def closeEvent(self, event) -> None:
         if self._worker.isRunning():
