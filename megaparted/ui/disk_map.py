@@ -13,7 +13,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from megaparted.core.models import DiskInfo, PartitionInfo
+from megaparted.core.models import DiskInfo, PartitionInfo, format_pttype
 from megaparted.ui.icons import render_svg_pixmap
 from megaparted.ui.partition_bar import AomeiPartitionBar
 from megaparted.ui.theme import PALETTE
@@ -45,9 +45,7 @@ class DiskHeaderCard(QFrame):
 
         col = QVBoxLayout()
         col.setSpacing(2)
-        pt = (disk.pttype or "RAW").upper()
-        if pt == "DOS":
-            pt = "MBR"
+        pt = format_pttype(disk.pttype)
 
         top = QHBoxLayout()
         top.setSpacing(6)

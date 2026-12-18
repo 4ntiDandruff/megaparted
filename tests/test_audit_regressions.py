@@ -189,3 +189,63 @@ def test_close_blocked_while_queue_worker_running_and_notice_persists() -> None:
     win2.remove_queued_op("c1")
     assert [o.op_id for o in win2.staging.pending_ops] == ["c1", "l1"]
     win2.close()
+
+
+def test_virtual_engine_convert_mbr_and_nonadjacent_merge_blocked() -> None:
+    from megaparted.core.errors import ERR_OUT_OF_BOUNDS, DiskEngineError
+    from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, format_pttype
+    from megaparted.core.scanner import MIB
+    from megaparted.core.virtual_engine import simulate_layout
+
+    p1 = PartitionInfo("sdb1", "sdb", False, 1 * MIB, 101 * MIB - 1, 100 * MIB, "100 MB", "ext4")
+    p2 = PartitionInfo("sdb2", "sdb", False, 101 * MIB, 201 * MIB - 1, 100 * MIB, "100 MB", "ext4")
+    p3 = PartitionInfo("sdb3", "sdb", False, 201 * MIB, 301 * MIB - 1, 100 * MIB, "100 MB", "ext4")
+    d = DiskInfo("sdb", "/dev/sdb", 400 * MIB, "400 MB", "Test", pttype="gpt", layout=[p1, p2, p3])
+
+    op_c = QueuedOp("1", "convert_pt", "sdb", None, "MBR", {"target_pttype": "msdos"})
+    sim = simulate_layout([d], [op_c])
+    assert format_pttype(sim[0].pttype) == "MBR"
+
+    bad_merge = QueuedOp("2", "merge", "sdb", "sdb1", "Bad merge", {"donor": "sdb3"})
+    with pytest.raises(DiskEngineError) as exc:
+        simulate_layout([d], [bad_merge])
+    assert exc.value.code == ERR_OUT_OF_BOUNDS
+
+
+def test_smart_spinbox_endpoints_split_floor_and_dialog_done_hook() -> None:
+    from PyQt6.QtWidgets import QApplication
+
+    from megaparted.core.models import PartitionInfo, ResizeBounds
+    from megaparted.core.scanner import MIB
+    from megaparted.ui.dialogs_base import ThemedDialog
+    from megaparted.ui.split_slider import SplitDialog
+    from megaparted.ui.unit_controls import SmartSizeSpinBox
+
+    _app = QApplication.instance() or QApplication([])
+    sp = SmartSizeSpinBox("GB")
+    sp.set_mb_range(180, 476939)
+    sp.set_mb_value(476939)
+    sp.stepDown()
+    sp.stepUp()
+    assert sp.mb_value() == 476939
+    sp.set_mb_value(180)
+    assert sp.mb_value() == 180
+
+    part = PartitionInfo("sdb1", "sdb", False, 1 * MIB, 501 * MIB - 1, 500 * MIB, "500 MB", "ext4")
+    full_b = ResizeBounds(
+        True, "ext4", 500 * MIB, 495 * MIB, 500 * MIB, 500, 495, 500, True, 480 * MIB
+    )
+    sdlg = SplitDialog(part, full_b)
+    assert sdlg.btn_ok.isEnabled() is False
+    sdlg.close()
+
+    cleaned: list[str] = []
+
+    class _Probe(ThemedDialog):
+        def _cleanup_before_close(self) -> bool:
+            cleaned.append("ok")
+            return True
+
+    _Probe("probe").accept()
+    _Probe("probe2").reject()
+    assert len(cleaned) == 2

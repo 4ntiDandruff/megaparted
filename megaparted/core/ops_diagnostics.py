@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import threading
@@ -213,9 +214,11 @@ def run_surface_test(
         cmd.extend([str(total_blocks - 1), "0"])
 
     start_ts, pct = time.monotonic(), 0.0
+    env = {**os.environ, "LC_ALL": "C", "LANG": "C"}
     try:
         proc = subprocess.Popen(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL, text=True, bufsize=1, env=env,
         )
     except OSError as exc:
         raise DiskEngineError(ERR_TOOL_FAILED, f"Failed to start badblocks: {exc}") from exc
@@ -233,33 +236,41 @@ def run_surface_test(
 
     assert proc.stderr is not None
     buf, cancelled = "", False
-    while True:
-        if cancel_event.is_set():
-            cancelled = True
-            proc.terminate()
-            break
-        ch = proc.stderr.read(1)
-        if not ch:
-            break
-        if ch in {"\r", "\n"}:
-            m = PCT_RE.search(buf)
-            if m:
-                pct = min(100.0, float(m.group(1)))
-                done_b = int((pct / 100.0) * total_blocks)
-                _paint_grid(grid, pct, bad_blocks, total_blocks)
-                elapsed = max(0.05, time.monotonic() - start_ts)
-                speed = ((done_b * block_size) / (1024 * 1024)) / elapsed
-                on_progress(
-                    SurfaceTestProgress(
-                        disk, pct, done_b, total_blocks, len(bad_blocks), speed, list(grid)
+    try:
+        while True:
+            if cancel_event.is_set():
+                cancelled = True
+                proc.terminate()
+                break
+            ch = proc.stderr.read(1)
+            if not ch:
+                break
+            if ch in {"\r", "\n"}:
+                m = PCT_RE.search(buf)
+                if m:
+                    pct = min(100.0, float(m.group(1)))
+                    done_b = int((pct / 100.0) * total_blocks)
+                    _paint_grid(grid, pct, bad_blocks, total_blocks)
+                    elapsed = max(0.05, time.monotonic() - start_ts)
+                    speed = ((done_b * block_size) / (1024 * 1024)) / elapsed
+                    on_progress(
+                        SurfaceTestProgress(
+                            disk, pct, done_b, total_blocks, len(bad_blocks), speed, list(grid)
+                        )
                     )
-                )
-            buf = ""
-        else:
-            buf += ch
-
-    proc.wait()
-    t_out.join(timeout=2.0)
+                buf = ""
+            else:
+                buf += ch
+    finally:
+        try:
+            proc.wait(timeout=5 if cancelled else None)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=3)
+        for pipe in (proc.stdout, proc.stderr):
+            if pipe is not None:
+                pipe.close()
+        t_out.join(timeout=2.0)
 
     if not cancelled:
         pct = 100.0

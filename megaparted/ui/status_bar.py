@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QKeySequence, QShortcut
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSplitter, QVBoxLayout, QWidget
 
-from megaparted.core.models import DiskInfo, PartitionInfo
+from megaparted.core.models import DiskInfo, PartitionInfo, format_pttype
 from megaparted.ui.action_sidebar import ActionSidebar
 from megaparted.ui.disk_map import StackedDiskMapWidget
 from megaparted.ui.theme import PALETTE
@@ -52,7 +52,7 @@ class BottomStatusBar(QFrame):
         if disk is None:
             left = "No disk selected"
         elif part is None:
-            pt = "MBR" if (disk.pttype or "").lower() == "dos" else (disk.pttype or "RAW").upper()
+            pt = format_pttype(disk.pttype)
             model = f" · {disk.model}" if disk.model else ""
             lock = " · OS Disk (Read-Only)" if disk.is_system else ""
             left = f"/dev/{disk.name} · {pt} · {disk.size_human}{model}{lock}"

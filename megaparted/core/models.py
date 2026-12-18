@@ -48,6 +48,17 @@ def format_bytes(num_bytes: int) -> str:
     return f"{format_int_id(value)} B"
 
 
+
+def format_pttype(pttype: str | None) -> str:
+    """Normalize parted/lsblk partition table type ('dos'/'msdos' -> 'MBR', 'gpt' -> 'GPT')."""
+    low = (pttype or "").strip().lower()
+    if low in {"dos", "msdos"}:
+        return "MBR"
+    if not low or low == "none":
+        return "RAW"
+    return low.upper()
+
+
 @dataclass
 class PartitionInfo:
     """Physical or virtually staged partition / unallocated gap segment on a disk."""

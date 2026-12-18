@@ -140,11 +140,11 @@ class CloneDiskDialog(ThemedDialog):
             return
         self.accept()
 
-    def closeEvent(self, event) -> None:
+    def _cleanup_before_close(self) -> bool:
         if self._worker and self._worker.isRunning():
             self._worker.cancel()
             self._worker.wait(3000)
-        super().closeEvent(event)
+        return True
 
 
 class ClonePartitionDialog(ThemedDialog):
@@ -285,8 +285,8 @@ class ClonePartitionDialog(ThemedDialog):
             return
         self.accept()
 
-    def closeEvent(self, event) -> None:
+    def _cleanup_before_close(self) -> bool:
         if self._worker and self._worker.isRunning():
             self._worker.cancel()
             self._worker.wait(3000)
-        super().closeEvent(event)
+        return True

@@ -105,12 +105,19 @@ def _find_part(disk: DiskInfo, part_name: str | None) -> PartitionInfo:
 
 
 def _check_no_overlap(
-    disk: DiskInfo, start_b: int, end_b: int, ignore_name: str | None = None
+    disk: DiskInfo,
+    start_b: int,
+    end_b: int,
+    ignore_name: str | None = None,
+    ignore_names: set[str] | None = None,
 ) -> None:
     if start_b < MIB or end_b >= disk.size or end_b <= start_b:
         raise DiskEngineError(ERR_OUT_OF_BOUNDS, "Target range exceeds disk boundaries.")
+    skip = set(ignore_names or ())
+    if ignore_name:
+        skip.add(ignore_name)
     for seg in disk.layout:
-        if seg.is_unallocated or seg.name == ignore_name:
+        if seg.is_unallocated or seg.name in skip:
             continue
         if not (end_b < seg.start_b or start_b > seg.end_b):
             raise DiskEngineError(
@@ -137,8 +144,9 @@ def _apply_merge_or_allocate(disk: DiskInfo, op: QueuedOp) -> None:
             target.start_b, target.end_b, target.pending_tag = ns, ne, "Merge"
         else:
             dp = _find_part(disk, donor)
-            target.start_b = min(target.start_b, dp.start_b)
-            target.end_b = max(target.end_b, dp.end_b)
+            ns, ne = min(target.start_b, dp.start_b), max(target.end_b, dp.end_b)
+            _check_no_overlap(disk, ns, ne, ignore_names={target.name, dp.name})
+            target.start_b, target.end_b = ns, ne
             if target.fs_used is not None and dp.fs_used is not None:
                 target.fs_used += dp.fs_used
             disk.layout = [s for s in disk.layout if s is not dp]

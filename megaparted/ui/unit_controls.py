@@ -159,7 +159,15 @@ class SmartSizeSpinBox(QDoubleSpinBox):
     def _on_float_changed(self, fval: float) -> None:
         if self._updating:
             return
-        raw_mb = round(fval * 1024.0) if self._unit == "GB" else round(fval)
+        if self._unit == "GB":
+            if fval >= self.maximum() - 1e-6:
+                raw_mb = self._hi_mb
+            elif fval <= self.minimum() + 1e-6:
+                raw_mb = self._lo_mb
+            else:
+                raw_mb = round(fval * 1024.0)
+        else:
+            raw_mb = round(fval)
         clamped = max(self._lo_mb, min(self._hi_mb, int(raw_mb)))
         if clamped != self._exact_mb:
             self._exact_mb = clamped

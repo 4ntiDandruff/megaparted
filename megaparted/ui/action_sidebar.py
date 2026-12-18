@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
+from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, format_pttype
 from megaparted.core.tool_caps import ToolCapabilities, missing_tool_hint
 from megaparted.ui.context_menu import compute_actions
 from megaparted.ui.icons import icon_size, make_icon
@@ -180,7 +180,7 @@ class ActionSidebar(QFrame):
         meta_col = PALETTE["danger"] if disk.is_system else PALETTE["text_secondary"]
         self._target_icon.setPixmap(make_icon(ic, ic_col, 22).pixmap(22, 22))
         if part is None:
-            pt = "MBR" if (disk.pttype or "").lower() == "dos" else (disk.pttype or "RAW").upper()
+            pt = format_pttype(disk.pttype)
             self.lbl_target.setText(f"/dev/{disk.name}")
             self.lbl_target_meta.setText(
                 "OS Disk - Read-Only" if disk.is_system else f"{pt} · {disk.size_human}"

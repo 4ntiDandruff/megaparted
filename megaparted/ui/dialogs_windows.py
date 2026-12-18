@@ -99,6 +99,7 @@ class WindowsToolsDialog(ThemedDialog):
         for col in (0, 1, 2):
             hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setStretchLastSection(True)
+        self.tree_sam.currentItemChanged.connect(lambda *_: self._sync_sam_btn())
         lay.addWidget(self.tree_sam)
 
         opts = QHBoxLayout()
@@ -189,10 +190,15 @@ class WindowsToolsDialog(ThemedDialog):
         self._worker.failed.connect(on_err)
         self._worker.start()
 
+    def _sync_sam_btn(self) -> None:
+        self.btn_reset_sam.setEnabled(self.tree_sam.currentItem() is not None)
+
     def _scan_sam(self) -> None:
         part = str(self.combo_sam.currentData() or "")
         if not part:
             return
+        self.btn_scan_sam.setEnabled(False)
+        self.btn_reset_sam.setEnabled(False)
         self.lbl_sam.setText(f"Scanning SAM hive on /dev/{part}...")
         self._run_task(lambda: list_windows_sam_users(part), self._on_sam_users, self._on_sam_err)
 
@@ -208,7 +214,10 @@ class WindowsToolsDialog(ThemedDialog):
             )
             item.setData(0, Qt.ItemDataRole.UserRole, u)
             self.tree_sam.addTopLevelItem(item)
-        self.btn_reset_sam.setEnabled(len(users) > 0)
+        if self.tree_sam.topLevelItemCount() > 0:
+            self.tree_sam.setCurrentItem(self.tree_sam.topLevelItem(0))
+        self.btn_scan_sam.setEnabled(self._caps.chntpw and self.combo_sam.count() > 0)
+        self._sync_sam_btn()
         self.lbl_sam.setStyleSheet(f"color: {PALETTE['success']}; font-weight: 600;")
         self.lbl_sam.setText(f"Loaded {len(users)} local Windows account(s). Select one to reset.")
 
@@ -218,30 +227,43 @@ class WindowsToolsDialog(ThemedDialog):
         u: WindowsUserEntry | None = cur.data(0, Qt.ItemDataRole.UserRole) if cur else None
         if not part or u is None:
             return
+        if not self.chk_clear_pw.isChecked() and not self.chk_unlock_acc.isChecked():
+            self._set_lbl(self.lbl_sam, "Select at least one reset option.", PALETTE["warning"])
+            return
+        self.btn_reset_sam.setEnabled(False)
         self.lbl_sam.setText(f"Backing up SAM and resetting '{u.username}'...")
         self._run_task(
             lambda: reset_windows_user_password(
                 part, u.rid, self.chk_clear_pw.isChecked(), self.chk_unlock_acc.isChecked()
             ),
-            lambda msg: self._set_lbl(self.lbl_sam, msg, PALETTE["success"]),
+            self._on_sam_reset_ok,
             self._on_sam_err,
         )
-
+    def _on_sam_reset_ok(self, msg: str) -> None:
+        self._sync_sam_btn()
+        self._set_lbl(self.lbl_sam, msg, PALETTE["success"])
     def _on_sam_err(self, err: str) -> None:
+        self.btn_scan_sam.setEnabled(self._caps.chntpw and self.combo_sam.count() > 0)
+        self._sync_sam_btn()
         self._set_lbl(self.lbl_sam, err, PALETTE["danger"])
 
     def _unlock_bl(self) -> None:
         part = str(self.combo_bl.currentData() or "")
-        secret = self.edit_bl_secret.text()
-        use_pw = bool(self.combo_bl_mode.currentData())
-        ro = self.chk_bl_ro.isChecked()
+        secret = self.edit_bl_secret.text().strip()
+        if not part or not secret:
+            self._set_lbl(self.lbl_bl, "Enter recovery key or password.", PALETTE["warning"])
+            return
+        use_pw, ro = bool(self.combo_bl_mode.currentData()), self.chk_bl_ro.isChecked()
+        self.btn_bl_unlock.setEnabled(False)
         self.lbl_bl.setText(f"Unlocking /dev/{part} via dislocker...")
         self._run_task(
             lambda: unlock_bitlocker_partition(part, secret, use_pw, ro),
             self._on_bl_unlocked,
-            lambda err: self._set_lbl(self.lbl_bl, err, PALETTE["danger"]),
+            self._on_bl_err,
         )
-
+    def _on_bl_err(self, err: str) -> None:
+        self.btn_bl_unlock.setEnabled(self._caps.dislocker and self.combo_bl.count() > 0)
+        self._set_lbl(self.lbl_bl, err, PALETTE["danger"])
     def _on_bl_unlocked(self, session: BitLockerSession) -> None:
         self._bl_session = session
         self.btn_bl_unlock.setEnabled(False)
@@ -261,19 +283,16 @@ class WindowsToolsDialog(ThemedDialog):
             self._on_bl_locked,
             lambda err: self._set_lbl(self.lbl_bl, err, PALETTE["danger"]),
         )
-
     def _on_bl_locked(self, msg: str) -> None:
         self._bl_session = None
         self.btn_bl_unlock.setEnabled(True)
         self.btn_bl_lock.setEnabled(False)
         self._set_lbl(self.lbl_bl, msg, PALETTE["success"])
-
     def _set_lbl(self, lbl: QLabel, text: str, color: str) -> None:
         lbl.setStyleSheet(f"color: {color}; font-weight: 600;")
         lbl.setText(text)
-
-    def closeEvent(self, event) -> None:
+    def _cleanup_before_close(self) -> bool:
         self.tab_uefi.shutdown_worker()
         if self._worker and self._worker.isRunning():
             self._worker.wait(2500)
-        super().closeEvent(event)
+        return True

@@ -15,7 +15,14 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, format_bytes, format_int_id
+from megaparted.core.models import (
+    DiskInfo,
+    PartitionInfo,
+    QueuedOp,
+    format_bytes,
+    format_int_id,
+    format_pttype,
+)
 from megaparted.ui.theme import PALETTE
 
 
@@ -104,6 +111,15 @@ class ThemedDialog(QDialog):
         self.body.addLayout(row)
         return btn_ok
 
+    def _cleanup_before_close(self) -> bool:
+        """Override in worker-backed dialogs to cancel/join QThreads on accept/reject/Esc/X."""
+        return True
+
+    def done(self, result: int) -> None:
+        if not self._cleanup_before_close():
+            return
+        super().done(result)
+
 
 class ConfirmApplyDialog(ThemedDialog):
     """Single physical-write confirmation gate listing all queued Pending Operations."""
@@ -146,9 +162,7 @@ class PropertiesDialog(ThemedDialog):
         title = "Disk Properties" if part is None else "Partition Properties"
         super().__init__(title, width=480, parent=parent)
         if part is None:
-            pt = (disk.pttype or "RAW").upper()
-            if pt == "DOS":
-                pt = "MBR"
+            pt = format_pttype(disk.pttype)
             self.add_header(
                 f"Disk Properties - /dev/{disk.name}", disk.model or "Physical Storage Device"
             )

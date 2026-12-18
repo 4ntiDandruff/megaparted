@@ -101,11 +101,13 @@ class UefiBootTab(QWidget):
         self._worker.failed.connect(self._on_error)
         self._worker.start()
 
-    def refresh(self) -> None:
+    def refresh(self, banner_msg: str = "") -> None:
         if not self._available:
             return
-        self.lbl_info.setStyleSheet(f"color: {PALETTE['text_secondary']};")
-        self.lbl_info.setText("Reading UEFI NVRAM via efibootmgr...")
+        self._post_banner = banner_msg
+        if not banner_msg:
+            self.lbl_info.setStyleSheet(f"color: {PALETTE['text_secondary']};")
+            self.lbl_info.setText("Reading UEFI NVRAM via efibootmgr...")
         self._run_async(read_uefi_entries, self._on_loaded)
 
     def _on_loaded(self, state: EfiBootState) -> None:
@@ -129,7 +131,14 @@ class UefiBootTab(QWidget):
             self.tree.addTopLevelItem(item)
 
         order_txt = ", ".join(state.order) if state.order else "-"
-        self.lbl_info.setText(f"Current: Boot{state.current or '-'} · Order: {order_txt}")
+        base = f"Current: Boot{state.current or '-'} · Order: {order_txt}"
+        banner = getattr(self, "_post_banner", "")
+        self._post_banner = ""
+        if banner:
+            self.lbl_info.setStyleSheet(f"color: {PALETTE['success']}; font-weight: 700;")
+            self.lbl_info.setText(f"{banner} · {base}")
+        else:
+            self.lbl_info.setText(base)
         self._sync_btn_state()
 
     def _sync_btn_state(self) -> None:
@@ -173,9 +182,9 @@ class UefiBootTab(QWidget):
             self._on_error("Cannot delete the currently booted UEFI entry (BootCurrent).")
 
     def _on_mutated(self, msg: str) -> None:
-        self.lbl_info.setStyleSheet(f"color: {PALETTE['success']}; font-weight: 700;")
-        self.lbl_info.setText(msg)
-        self.refresh()
+        if self._worker is not None:
+            self._worker.wait(1000)
+        self.refresh(banner_msg=msg)
 
     def _on_error(self, err: str) -> None:
         self.lbl_info.setStyleSheet(f"color: {PALETTE['danger']}; font-weight: 600;")

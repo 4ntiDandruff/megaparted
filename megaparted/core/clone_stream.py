@@ -113,7 +113,14 @@ def stream_ddrescue(
                     pct, speed, rescued, bad = p, sp, rs, bd
                     on_progress(CloneProgress(pct, speed, rescued, bad, mode_label))
                 chunk = ""
-        rc = proc.wait()
+        try:
+            rc = proc.wait(timeout=5 if cancelled else None)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            rc = proc.wait(timeout=3)
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
         if not cancelled and rc != 0:
             raise DiskEngineError(ERR_TOOL_FAILED, f"ddrescue exited with code {rc}.")
     except OSError as exc:
@@ -170,7 +177,14 @@ def stream_partclone(
                 line = ""
             else:
                 line += ch
-        rc = proc.wait()
+        try:
+            rc = proc.wait(timeout=5 if cancelled else None)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            rc = proc.wait(timeout=3)
+        finally:
+            if proc.stdout is not None:
+                proc.stdout.close()
         if not cancelled and rc != 0:
             raise DiskEngineError(ERR_TOOL_FAILED, f"partclone exited with code {rc}.")
     except OSError as exc:

@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from megaparted.core.models import DiskInfo, PartitionInfo, format_bytes
+from megaparted.core.models import DiskInfo, PartitionInfo, format_bytes, format_pttype
 from megaparted.ui.icons import make_icon
 from megaparted.ui.table_delegates import (
     ROLE_COLOR_HEX,
@@ -103,9 +103,7 @@ class VolumeTableWidget(QFrame):
         target_item: QTreeWidgetItem | None = None
 
         for idx, disk in enumerate(disks):
-            pt = (disk.pttype or "RAW").upper()
-            if pt == "DOS":
-                pt = "MBR"
+            pt = format_pttype(disk.pttype)
             tag = f"  [{disk.pending_tag}]" if disk.pending_tag else ""
             status = (
                 "OS Disk (Read-Only)"

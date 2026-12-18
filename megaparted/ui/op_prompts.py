@@ -267,8 +267,9 @@ def run_immediate_action(
         SurfaceTestDialog(disk, parent).exec()
         return True, False
     if action_key == "check_fs" and part is not None and not part.is_unallocated:
-        CheckPartitionDialog(disk, part, parent).exec()
-        return True, False
+        dlg_c = CheckPartitionDialog(disk, part, parent)
+        dlg_c.exec()
+        return True, dlg_c.did_mutate
     if action_key == "clone_disk":
         dlg = CloneDiskDialog(disk, all_disks, parent)
         dlg.exec()

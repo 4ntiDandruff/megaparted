@@ -104,10 +104,10 @@ class SmartHealthDialog(ThemedDialog):
         self.card_health.set_value("ERROR", PALETTE["danger_soft"], PALETTE["danger"])
         self.lbl_serial.setText(err)
         self.lbl_serial.setStyleSheet(f"color: {PALETTE['danger']}; font-size: 12px;")
-    def closeEvent(self, event) -> None:
+    def _cleanup_before_close(self) -> bool:
         if self._worker.isRunning():
             self._worker.wait(2000)
-        super().closeEvent(event)
+        return True
 
 
 class CheckPartitionDialog(ThemedDialog):
@@ -119,6 +119,7 @@ class CheckPartitionDialog(ThemedDialog):
         super().__init__(f"Check Partition - /dev/{part.name}", width=540, parent=parent)
         self._part = part
         self._worker: FsCheckWorker | None = None
+        self.did_mutate = False
         fs = (part.fstype or "RAW").upper()
         self.add_header(
             f"Check Partition /dev/{part.name}",
@@ -166,6 +167,8 @@ class CheckPartitionDialog(ThemedDialog):
         self._worker.start()
 
     def _on_done(self, res: FsCheckResult) -> None:
+        if self.chk_repair.isChecked():
+            self.did_mutate = True
         bg = PALETTE["success_soft"] if res.ok else PALETTE["danger_soft"]
         fg = PALETTE["success"] if res.ok else PALETTE["danger"]
         self.lbl_result.setText(res.summary)
@@ -184,10 +187,10 @@ class CheckPartitionDialog(ThemedDialog):
         )
         self.btn_start.setEnabled(True)
 
-    def closeEvent(self, event) -> None:
+    def _cleanup_before_close(self) -> bool:
         if self._worker is not None and self._worker.isRunning():
             self._worker.wait(2000)
-        super().closeEvent(event)
+        return True
 
 
 class _SurfaceGridWidget(QWidget):
@@ -289,8 +292,8 @@ class SurfaceTestDialog(ThemedDialog):
             return
         self.accept()
 
-    def closeEvent(self, event) -> None:
+    def _cleanup_before_close(self) -> bool:
         if self._worker is not None and self._worker.isRunning():
             self._worker.cancel()
             self._worker.wait(3000)
-        super().closeEvent(event)
+        return True

@@ -164,10 +164,10 @@ class PartitionRecoveryDialog(ThemedDialog):
             return
         self.accept()
 
-    def closeEvent(self, event) -> None:
+    def _cleanup_before_close(self) -> bool:
         if self._scan_worker and self._scan_worker.isRunning():
             self._scan_worker.cancel()
             self._scan_worker.wait(3000)
         if self._restore_worker and self._restore_worker.isRunning():
             self._restore_worker.wait(3000)
-        super().closeEvent(event)
+        return True

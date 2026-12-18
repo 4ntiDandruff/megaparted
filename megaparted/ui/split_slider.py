@@ -7,6 +7,7 @@ from PyQt6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPai
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QWidget
 
 from megaparted.core.models import PartitionInfo, ResizeBounds
+from megaparted.core.ops_partition import MIN_CREATE_MB
 from megaparted.core.scanner import MIB
 from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
 from megaparted.ui.dialogs_ops import FORMAT_FS_CHOICES
@@ -193,14 +194,11 @@ class SplitDialog(ThemedDialog):
         self.body.addWidget(self.edit_label)
 
         self.unit_toggle.unitChanged.connect(self._on_unit_changed)
-        self.combo_fs.currentIndexChanged.connect(
-            lambda: self.split_bar.set_new_fs(str(self.combo_fs.currentData() or "ext4"))
-        )
+        self.combo_fs.currentIndexChanged.connect(self._on_fs_changed)
         self.spin_keep.mbChanged.connect(self._on_spin_changed)
         self.split_bar.splitChanged.connect(self._on_bar_changed)
-        self._sync_unit_texts(u)
-        self._update_summary()
-        self.add_footer("OK", "Cancel")
+        self.btn_ok = self.add_footer("OK", "Cancel")
+        self._on_fs_changed()
 
     def _on_unit_changed(self, u: str) -> None:
         self.split_bar.set_unit(u)
@@ -208,11 +206,34 @@ class SplitDialog(ThemedDialog):
         self._sync_unit_texts(u)
         self._update_summary()
 
+    def _on_fs_changed(self) -> None:
+        fs = str(self.combo_fs.currentData() or "ext4")
+        self.split_bar.set_new_fs(fs)
+        min_new = MIN_CREATE_MB.get(fs, 20)
+        self._can_split = (self._total_mb - self._min_keep) >= min_new
+        self._max_keep = max(self._min_keep, self._total_mb - min_new)
+        self._syncing = True
+        self.spin_keep.set_mb_range(self._min_keep, self._max_keep)
+        if not self._can_split:
+            self.spin_keep.set_mb_value(self._min_keep)
+        self._syncing = False
+        self.btn_ok.setEnabled(self._can_split)
+        self._sync_unit_texts(self.unit_toggle.unit)
+        self._update_summary()
+
     def _sync_unit_texts(self, u: str) -> None:
+        fs = str(self.combo_fs.currentData() or "ext4")
+        min_new = MIN_CREATE_MB.get(fs, 20)
         if self._sub_lbl is not None:
-            self._sub_lbl.setText(
-                f"Total: {format_mb_unit(self._total_mb, u)} · Drag the center handle to split."
-            )
+            if not getattr(self, "_can_split", True):
+                self._sub_lbl.setText(
+                    f"Not enough free space to create {fs.upper()} "
+                    f"(needs >= {format_mb_unit(min_new, u)})."
+                )
+            else:
+                self._sub_lbl.setText(
+                    f"Total: {format_mb_unit(self._total_mb, u)} · Drag the center handle to split."
+                )
         self._lbl_keep.setText(f"Keep on /dev/{self._part_name} ({u}):")
 
     def _on_spin_changed(self, _v: int) -> None:
