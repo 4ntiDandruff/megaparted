@@ -25,7 +25,7 @@ from megaparted.core.ops_partition import (
 )
 from megaparted.core.ops_resize import move_and_resize_partition_task, resize_partition_task
 from megaparted.core.safety import check_sudo_ready
-from megaparted.core.scanner import scan_all_disks
+from megaparted.core.scanner import read_disk_temps_fast, scan_all_disks
 from megaparted.core.virtual_engine import is_virtual_part_name
 
 NON_CANCELLABLE_OPS: frozenset[str] = frozenset(
@@ -152,6 +152,8 @@ class ScanWorker(QThread):
             priv_msg = exc.message if exc.code == ERR_PRIVILEGE_REQUIRED else str(exc)
         try:
             disks = self._scanner_fn()
+            if self._scanner_fn is scan_all_disks:
+                read_disk_temps_fast(disks, timeout=1.5)
             self.scanFinished.emit(disks, priv_msg)
         except DiskEngineError as exc:
             self.scanFailed.emit(str(exc))

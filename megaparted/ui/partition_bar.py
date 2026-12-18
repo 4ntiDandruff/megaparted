@@ -1,4 +1,4 @@
-"""True-scale AOMEI solid matte partition strip with filled used area, hatch gaps, and tooltips."""
+"""AOMEI v10.10-v11.0 proportional partition strip with 7px 3-state usage bar & matte selection."""
 
 from __future__ import annotations
 
@@ -7,20 +7,24 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QMouseEvent, QPainter, QPainterPa
 from PyQt6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from megaparted.core.models import DiskInfo, PartitionInfo, format_bytes, format_dec_id
-from megaparted.ui.theme import PALETTE, fs_stripe_color
+from megaparted.ui.palette import PALETTE
 
 
-def _used_tint(ratio: float) -> str:
-    """Return subtle solid matte fill tint representing filled data area inside a partition."""
-    if ratio >= 0.90:
-        return "#F9D6D6"
-    if ratio >= 0.75:
-        return "#FDE8BD"
-    return "#DFECFC"
+def usage_bar_color(
+    used_ratio: float | None, is_selected: bool, is_unallocated: bool
+) -> str:
+    """Return AOMEI v10.10 3-state usage bar color: muted #93A5C1, blue #2568FF, red #F63F42."""
+    if is_unallocated:
+        return PALETTE["fs_unalloc"]
+    if used_ratio is not None and used_ratio >= 0.90:
+        return PALETTE["bar_critical"]
+    if is_selected:
+        return PALETTE["bar_selected"]
+    return PALETTE["bar_normal"]
 
 
 class AomeiPartitionBar(QWidget):
-    """Painted AOMEI-style proportional partition bar with clear filled-data area & tooltips."""
+    """Painted AOMEI-style partition strip with thin 7px rounded 3-state top usage bar."""
 
     segmentClicked = pyqtSignal(str, object)
     segmentRightClicked = pyqtSignal(str, object, QPoint)
@@ -32,7 +36,7 @@ class AomeiPartitionBar(QWidget):
         self._selected_key: tuple[bool, int, str] | None = None
         self._hover_idx: int = -1
         self._rects: list[tuple[QRect, PartitionInfo]] = []
-        self.setFixedHeight(76)
+        self.setFixedHeight(78)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -44,17 +48,16 @@ class AomeiPartitionBar(QWidget):
         self.update()
 
     def _compute_rects(self) -> list[tuple[QRect, PartitionInfo]]:
-        """Allocate widths honestly by byte share; tiny gaps stay slim instead of inflating."""
+        """Allocate widths honestly by byte share with small floors for tiny EFI/gap slices."""
         segs = self._disk.layout
         if not segs:
             return []
-        pad, gap = 4, 4
+        pad, gap = 3, 5
         w = max(1, self.width() - pad * 2)
         h = max(1, self.height() - pad * 2)
         usable_w = max(1, w - gap * (len(segs) - 1))
         total_b = max(1, sum(max(1, s.size) for s in segs))
 
-        # Assign honest minimal floors only so tiny partitions remain clickable without distorting
         mins: list[int] = []
         for s in segs:
             share = s.size / total_b
@@ -65,7 +68,7 @@ class AomeiPartitionBar(QWidget):
             elif share < 0.05:
                 mins.append(28)
             else:
-                mins.append(48)
+                mins.append(54)
 
         min_sum = sum(mins)
         if min_sum >= usable_w:
@@ -80,7 +83,6 @@ class AomeiPartitionBar(QWidget):
 
         diff = usable_w - sum(widths)
         if widths and diff != 0:
-            # Give rounding remainder to the largest segment so small gaps never stretch
             big_i = max(range(len(segs)), key=lambda i: segs[i].size)
             widths[big_i] = max(10, widths[big_i] + diff)
 
@@ -106,7 +108,7 @@ class AomeiPartitionBar(QWidget):
             f"FS: {fs} · Capacity: {seg.size_human} ({format_dec_id(share_pct, 1)}% of disk)",
         ]
         if seg.fs_used is not None and seg.size > 0:
-            pct = min(100, int((seg.fs_used / seg.size) * 100))
+            pct = min(100, round((seg.fs_used / seg.size) * 100))
             free_b = max(0, seg.size - seg.fs_used)
             lines.append(
                 f"Used: {format_bytes(seg.fs_used)} ({pct}%) · Free: {format_bytes(free_b)}"
@@ -116,32 +118,16 @@ class AomeiPartitionBar(QWidget):
         if seg.flags:
             lines.append(f"Flags: {', '.join(seg.flags)}")
         lines.append("Alignment: 4K Aligned" if seg.aligned_4k else "Alignment: Unaligned")
-        if seg.pending_tag:
-            lines.append(f"Pending Stage: {seg.pending_tag}")
         return "\n".join(lines)
 
-    def paintEvent(self, _event: QPaintEvent) -> None:
+    def paintEvent(self, event: QPaintEvent | None) -> None:
+        _ = event
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        w, h = self.width(), self.height()
-
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(PALETTE["bg_track"]))
-        painter.drawRoundedRect(QRect(0, 0, w, h), 10, 10)
-
-        if not self._disk.layout:
-            painter.setPen(QColor(PALETTE["text_muted"]))
-            msg = (
-                "Uninitialized Disk (No GPT/MBR Table) - Right-click Disk header to Initialize"
-                if not self._disk.pttype
-                else "Empty Partition Table"
-            )
-            painter.drawText(QRect(14, 0, w - 28, h), Qt.AlignmentFlag.AlignVCenter, msg)
-            painter.end()
-            return
+        painter.fillRect(self.rect(), QColor(PALETTE["bg_subtle"]))
 
         self._rects = self._compute_rects()
-        total_b = max(1, self._disk.size)
         f_title = QFont(self.font())
         f_title.setPointSize(9)
         f_title.setBold(True)
@@ -151,60 +137,57 @@ class AomeiPartitionBar(QWidget):
         for idx, (rect, seg) in enumerate(self._rects):
             key = (seg.is_unallocated, seg.start_b, seg.name)
             is_sel, is_hov = key == self._selected_key, idx == self._hover_idx
-            stripe_hex = (
-                PALETTE["warning"]
-                if seg.pending_tag
-                else fs_stripe_color(seg.fstype, seg.is_unallocated, self._disk.is_system)
+            ratio = (
+                max(0.0, min(1.0, seg.fs_used / seg.size))
+                if (not seg.is_unallocated and seg.fs_used is not None and seg.size > 0)
+                else None
             )
 
             clip_path = QPainterPath()
-            clip_path.addRoundedRect(QRectF(rect), 7.0, 7.0)
+            clip_path.addRoundedRect(QRectF(rect), 6.0, 6.0)
             painter.save()
             painter.setClipPath(clip_path)
 
             if seg.is_unallocated:
                 bg = (
-                    PALETTE["bg_selected"]
-                    if is_sel
+                    PALETTE["bg_selected"] if is_sel
                     else (PALETTE["bg_hover"] if is_hov else "#E7EDF5")
                 )
                 painter.fillRect(rect, QColor(bg))
                 painter.fillRect(rect, QBrush(QColor("#CBD5E1"), Qt.BrushStyle.BDiagPattern))
             else:
                 base_bg = (
-                    "#E8F1FD"
-                    if is_sel
-                    else ("#F7FAFF" if is_hov else PALETTE["bg_panel"])
+                    PALETTE["bg_selected"] if is_sel
+                    else (PALETTE["bg_hover"] if is_hov else PALETTE["bg_panel"])
                 )
                 painter.fillRect(rect, QColor(base_bg))
 
-                # Proportional filled-data body region (clearly shows Used vs Free inside block)
-                if seg.fs_used is not None and seg.size > 0:
-                    ratio = max(0.0, min(1.0, seg.fs_used / seg.size))
-                    if ratio > 0.0:
-                        used_w = max(4, int(rect.width() * ratio))
-                        tint = "#CFE2FC" if is_sel else _used_tint(ratio)
-                        painter.fillRect(
-                            QRect(rect.x(), rect.y() + 5, used_w, rect.height() - 5),
-                            QColor(tint),
-                        )
+                # Thin 7px rounded AOMEI top usage bar inside #E6ECF2 track
+                if rect.width() >= 22:
+                    bx, by = rect.x() + 8, rect.y() + 8
+                    bw, bh = max(8, rect.width() - 16), 7
+                    painter.setBrush(QColor(PALETTE["bg_track"]))
+                    painter.drawRoundedRect(QRectF(bx, by, bw, bh), 3.5, 3.5)
+                    fill_hex = (
+                        PALETTE["warning"]
+                        if seg.pending_tag
+                        else usage_bar_color(ratio, is_sel, False)
+                    )
+                    fill_w = bw if ratio is None else max(4, round(bw * ratio))
+                    if ratio is None or ratio > 0.0:
+                        painter.setBrush(QColor(fill_hex))
+                        painter.drawRoundedRect(QRectF(bx, by, fill_w, bh), 3.5, 3.5)
 
-                # Single clean top 5px identity stripe (FS color / OS Lock / Pending)
-                painter.fillRect(QRect(rect.x(), rect.y(), rect.width(), 5), QColor(stripe_hex))
-
-            # Clean left 4px focus bar when selected (never collides with used area or top stripe)
+            # Deep navy matte focus indicator on selected tile (100% borderless Opsi A)
             if is_sel:
                 painter.fillRect(
-                    QRect(rect.x(), rect.y(), 4, rect.height()), QColor(PALETTE["accent"])
+                    QRect(rect.x(), rect.y(), 3, rect.height()),
+                    QColor(PALETTE["selection_navy"]),
                 )
 
             if rect.width() >= 54:
-                tx = rect.x() + (11 if is_sel else 9)
-                tw = rect.width() - (tx - rect.x()) - 8
-                share_pct = round((seg.size / total_b) * 100)
-                show_share = rect.width() >= 150 and share_pct >= 1
-
-                title_w = tw - 38 if show_share else tw
+                tx = rect.x() + 9
+                tw = max(10, rect.width() - 16)
                 painter.setFont(f_title)
                 painter.setPen(
                     QColor(PALETTE["text_muted"] if seg.is_unallocated else PALETTE["text_primary"])
@@ -212,36 +195,26 @@ class AomeiPartitionBar(QWidget):
                 base_lbl = "Unallocated" if seg.is_unallocated else (seg.label or seg.name)
                 tag_s = f" [{seg.pending_tag}]" if seg.pending_tag else ""
                 el1 = painter.fontMetrics().elidedText(
-                    base_lbl + tag_s, Qt.TextElideMode.ElideRight, max(10, title_w)
+                    base_lbl + tag_s, Qt.TextElideMode.ElideRight, tw
                 )
-                painter.drawText(
-                    QRect(tx, rect.y() + 13, max(10, title_w), 18), Qt.AlignmentFlag.AlignLeft, el1
-                )
-
-                if show_share:
-                    painter.setFont(f_sub)
-                    painter.setPen(QColor(PALETTE["text_muted"]))
-                    painter.drawText(
-                        QRect(rect.right() - 44, rect.y() + 14, 36, 16),
-                        Qt.AlignmentFlag.AlignRight,
-                        f"{share_pct}%",
-                    )
+                painter.drawText(QRect(tx, rect.y() + 20, tw, 17), Qt.AlignmentFlag.AlignLeft, el1)
 
                 painter.setFont(f_sub)
                 painter.setPen(
                     QColor(PALETTE["warning"] if seg.pending_tag else PALETTE["text_secondary"])
                 )
                 if seg.is_unallocated:
-                    sub_txt = seg.size_human
+                    sub1, sub2 = seg.size_human, "Free Space"
                 else:
+                    free_s = f" ({100 - round(ratio * 100)}% free)" if ratio is not None else ""
+                    sub1 = f"{seg.size_human}{free_s}"
                     fs_s = (seg.fstype or "RAW").upper()
-                    used_s = ""
-                    if seg.fs_used is not None and seg.size > 0 and rect.width() >= 170:
-                        u_pct = min(100, int((seg.fs_used / seg.size) * 100))
-                        used_s = f" · {u_pct}% used"
-                    sub_txt = f"{fs_s} · {seg.size_human}{used_s}"
-                el2 = painter.fontMetrics().elidedText(sub_txt, Qt.TextElideMode.ElideRight, tw)
-                painter.drawText(QRect(tx, rect.y() + 36, tw, 16), Qt.AlignmentFlag.AlignLeft, el2)
+                    fl = ",".join(seg.flags[:2]) if seg.flags else "Primary"
+                    sub2 = f"{fs_s}, {fl}"
+                el2 = painter.fontMetrics().elidedText(sub1, Qt.TextElideMode.ElideRight, tw)
+                el3 = painter.fontMetrics().elidedText(sub2, Qt.TextElideMode.ElideRight, tw)
+                painter.drawText(QRect(tx, rect.y() + 38, tw, 15), Qt.AlignmentFlag.AlignLeft, el2)
+                painter.drawText(QRect(tx, rect.y() + 53, tw, 15), Qt.AlignmentFlag.AlignLeft, el3)
 
             painter.restore()
         painter.end()

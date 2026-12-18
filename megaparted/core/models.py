@@ -110,6 +110,12 @@ class DiskInfo:
     layout: list[PartitionInfo] = field(default_factory=list)
     smart_status: str = ""
     pending_tag: str = ""
+    temp_c: int | None = None
+    bus_type: str = ""
+    firmware: str = ""
+    power_on_hours: int | None = None
+    power_on_count: int | None = None
+    is_ssd: bool = False
 
 
 @dataclass(frozen=True)

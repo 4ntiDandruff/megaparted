@@ -17,6 +17,9 @@ from megaparted.core.safety import (
     priv_prefix,
     validate_dev_name,
 )
+from megaparted.core.temp_probe import (
+    read_disk_temps_fast as read_disk_temps_fast,
+)
 
 SUPPORTED_RESIZE_FS: frozenset[str] = frozenset({"ext2", "ext3", "ext4", "ntfs"})
 SUPPORTED_LABEL_FS: frozenset[str] = frozenset(
@@ -249,7 +252,7 @@ def scan_all_disks(loop_devices: set[str] | None = None) -> list[DiskInfo]:
     allowed_loops = loop_devices or set()
     cmd = [
         "lsblk", "-J", "-b", "-o",
-        "NAME,PATH,SIZE,FSUSED,MODEL,SERIAL,TRAN,TYPE,FSTYPE,LABEL,MOUNTPOINTS,RM,PTTYPE",
+        "NAME,PATH,SIZE,FSUSED,MODEL,SERIAL,TRAN,TYPE,FSTYPE,LABEL,MOUNTPOINTS,RM,PTTYPE,ROTA,REV",
     ]
     try:
         res = subprocess.run(cmd, capture_output=True, text=True)
@@ -278,14 +281,18 @@ def scan_all_disks(loop_devices: set[str] | None = None) -> list[DiskInfo]:
         pttype = (dev.get("pttype") or "").strip().lower() or None
         is_usb = (dev.get("tran") == "usb") or (dev.get("rm") in (True, 1, "1"))
         part_map = {c["name"]: c for c in (dev.get("children") or []) if c.get("type") == "part"}
+        tran_s = (dev.get("tran") or "").strip()
+        rota = dev.get("rota")
+        is_ssd = (rota in (0, False, "0")) or tran_s.lower() == "nvme"
         disks.append(
             DiskInfo(
                 name=name, path=str(dev.get("path") or f"/dev/{name}"),
                 size=size, size_human=format_bytes(size),
                 model=(dev.get("model") or "").strip() or None,
                 serial=(dev.get("serial") or "").strip() or None,
-                tran=dev.get("tran"), pttype=pttype, is_usb=is_usb,
+                tran=tran_s or None, pttype=pttype, is_usb=is_usb,
                 is_system=has_system_mount(dev), layout=_build_disk_layout(name, pttype, part_map),
+                bus_type=tran_s.upper(), firmware=(dev.get("rev") or "").strip(), is_ssd=is_ssd,
             )
         )
     return disks
