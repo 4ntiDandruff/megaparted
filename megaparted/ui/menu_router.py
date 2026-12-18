@@ -71,7 +71,6 @@ class AboutDialog(ThemedDialog):
 
 # Map ribbon popover keys to existing or upcoming action keys
 _ALIAS_MAP: dict[str, str] = {
-    "wipe_disk": "wipe_init",
     "uefi_boot": "win_tools",
     "win_password": "win_tools",
     "bitlocker": "win_tools",
