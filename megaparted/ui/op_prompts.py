@@ -10,7 +10,7 @@ from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
 from megaparted.core.scanner import MIB, get_resize_bounds
 from megaparted.core.tool_caps import ToolCapabilities
 from megaparted.core.virtual_engine import next_virtual_id
-from megaparted.ui.dialogs_base import PropertiesDialog
+from megaparted.ui.dialogs_base import PropertiesDialog, fmt_int
 from megaparted.ui.dialogs_clone import CloneDiskDialog, ClonePartitionDialog
 from megaparted.ui.dialogs_diag import (
     CheckPartitionDialog,
@@ -78,7 +78,7 @@ def prompt_staged_action(
             return None, ""
         sz_mb, fs, label = dlg.values()
         vid = next_virtual_id(disk.name, existing_ops)
-        desc = f"Create {fs.upper()} ({sz_mb} MB) on /dev/{disk.name}"
+        desc = f"Create {fs.upper()} ({fmt_int(sz_mb)} MB) on /dev/{disk.name}"
         if label:
             desc += f" [{label}]"
         return (
@@ -160,9 +160,9 @@ def prompt_staged_action(
             return None, ""
         op_type = "move" if moved else "resize"
         desc = (
-            f"Move & Resize {part.name} -> {new_size_mb} MB"
+            f"Move & Resize {part.name} -> {fmt_int(new_size_mb)} MB"
             if moved
-            else f"Resize {part.name} -> {new_size_mb} MB"
+            else f"Resize {part.name} -> {fmt_int(new_size_mb)} MB"
         )
         params = (
             {"new_start_b": new_start_b, "new_size_mb": new_size_mb}
@@ -180,7 +180,7 @@ def prompt_staged_action(
             return None, ""
         keep_mb, new_fs, new_lbl = dlg.values()
         vid = next_virtual_id(disk.name, existing_ops)
-        desc = f"Split {part.name} ({keep_mb} MB + new {new_fs.upper()})"
+        desc = f"Split {part.name} ({fmt_int(keep_mb)} MB + new {new_fs.upper()})"
         return (
             QueuedOp(
                 _oid(), "split", disk.name, part.name, desc,
@@ -229,7 +229,7 @@ def prompt_staged_action(
         return (
             QueuedOp(
                 _oid(), "allocate", disk.name, part.name,
-                f"Allocate {alloc_mb} MB from {donor} -> {part.name}",
+                f"Allocate {fmt_int(alloc_mb)} MB from {donor} -> {part.name}",
                 {"donor": donor, "alloc_mb": alloc_mb},
             ),
             "",

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSlider, QSpinBox, QWidget
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSlider, QWidget
 
 from megaparted.core.models import DiskInfo, PartitionInfo
 from megaparted.core.scanner import MIB, MIN_RESIZE_MB, get_resize_bounds
-from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog, fmt_int, make_mb_spinbox
 from megaparted.ui.theme import PALETTE
 
 
@@ -104,7 +104,7 @@ class AllocateDialog(ThemedDialog):
                 self._donor_max[seg.name] = spare_mb
                 self._donor_sizes[seg.name] = seg.size // MIB
                 self.combo_donor.addItem(
-                    f"/dev/{seg.name} ({seg.size_human}, up to {spare_mb:,} MB spare)", seg.name
+                    f"/dev/{seg.name} ({seg.size_human}, {fmt_int(spare_mb)} MB spare)", seg.name
                 )
         self.body.addWidget(self.combo_donor)
 
@@ -118,10 +118,7 @@ class AllocateDialog(ThemedDialog):
 
         s_row = QHBoxLayout()
         s_row.addWidget(QLabel("Amount to Allocate (MB):"), 1)
-        self.spin_mb = QSpinBox()
-        self.spin_mb.setSuffix(" MB")
-        self.spin_mb.setAlignment(Qt.AlignmentFlag.AlignRight)
-        self.spin_mb.setMinimumWidth(144)
+        self.spin_mb = make_mb_spinbox()
         s_row.addWidget(self.spin_mb)
         self.body.addLayout(s_row)
 
@@ -159,8 +156,8 @@ class AllocateDialog(ThemedDialog):
         donor = str(self.combo_donor.currentData() or "")
         amt = self.spin_mb.value()
         d_sz = self._donor_sizes.get(donor, 0)
-        self.card_donor.set_value(f"{max(0, d_sz - amt):,} MB" if donor else "-")
-        self.card_target.set_value(f"{self._target_mb + amt:,} MB")
+        self.card_donor.set_value(f"{fmt_int(max(0, d_sz - amt))} MB" if donor else "-")
+        self.card_target.set_value(f"{fmt_int(self._target_mb + amt)} MB")
 
     def values(self) -> tuple[str, int]:
         """Return (donor_partition_name, alloc_mb)."""

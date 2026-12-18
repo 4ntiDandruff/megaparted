@@ -24,7 +24,7 @@ from megaparted.core.models import (
     SmartHealthInfo,
     SurfaceTestProgress,
 )
-from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog, fmt_int
 from megaparted.ui.theme import PALETTE
 from megaparted.workers.diag_worker import FsCheckWorker, SmartWorker, SurfaceTestWorker
 
@@ -83,7 +83,7 @@ class SmartHealthDialog(ThemedDialog):
             else (PALETTE["warning"] if (t or 0) >= 55 else None)
         )
         self.card_temp.set_value(f"{t} C" if t is not None else "-", fg=t_fg)
-        poh_s = f"{info.power_on_hours:,} hrs" if info.power_on_hours is not None else "-"
+        poh_s = f"{fmt_int(info.power_on_hours)} hrs" if info.power_on_hours is not None else "-"
         self.card_poh.set_value(poh_s)
         w = info.wear_percent
         w_fg = (

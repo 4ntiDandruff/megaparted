@@ -231,6 +231,9 @@ def test_ui_polish_draggable_resize_status_bar_and_smart_cards() -> None:
     assert dlg.spin_before.value() == 150
     assert dlg.spin_size.value() == 400
     assert dlg.spin_after.value() == dlg._total_zone_mb - 550
+    dlg.spin_size.setRange(100, 3_000_000)
+    dlg.spin_size.setValue(476940)
+    assert dlg.spin_size.text() == "476.940 MB"
     dlg.close()
 
     from megaparted.ui.dialogs_size import CreateDialog, SplitDialog
@@ -272,6 +275,6 @@ def test_ui_polish_draggable_resize_status_bar_and_smart_cards() -> None:
     ))
     assert sdlg.card_health.lbl_val.text() == "PASSED"
     assert sdlg.card_temp.lbl_val.text() == "41 C"
-    assert sdlg.card_poh.lbl_val.text() == "1,250 hrs"
+    assert sdlg.card_poh.lbl_val.text() == "1.250 hrs"
     assert sdlg.card_wear.lbl_val.text() == "4%"
     sdlg.close()

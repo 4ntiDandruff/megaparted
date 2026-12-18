@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSpinBox, QWidget
 
 from megaparted.core.models import PartitionInfo, ResizeBounds, format_bytes
 from megaparted.core.ops_partition import MIN_CREATE_MB
 from megaparted.core.scanner import MIB
-from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog, fmt_int, make_mb_spinbox
 from megaparted.ui.dialogs_ops import FORMAT_FS_CHOICES
 from megaparted.ui.resize_slider import DraggableResizeBar
 from megaparted.ui.split_slider import DraggableSplitBar
@@ -16,12 +15,7 @@ from megaparted.ui.split_slider import DraggableSplitBar
 
 def _spin_row(parent_lay, label: str, lo: int = 0, hi: int = 0, val: int = 0) -> QSpinBox:
     row = QHBoxLayout()
-    sp = QSpinBox()
-    sp.setRange(lo, max(lo, hi))
-    sp.setValue(max(lo, min(val, max(lo, hi))))
-    sp.setSuffix(" MB")
-    sp.setAlignment(Qt.AlignmentFlag.AlignRight)
-    sp.setMinimumWidth(144)
+    sp = make_mb_spinbox(lo, hi, val)
     row.addWidget(QLabel(label), 1)
     row.addWidget(sp)
     parent_lay.addLayout(row)
@@ -45,8 +39,8 @@ class ResizeMoveDialog(ThemedDialog):
 
         self.add_header(
             f"Resize/Move /dev/{part.name}",
-            f"FS: {(part.fstype or 'RAW').upper()} · Total Zone: {self._total_zone_mb:,} MB · "
-            f"Min Safe: {bounds.min_mb:,} MB",
+            f"FS: {(part.fstype or 'RAW').upper()} · "
+            f"Zone: {fmt_int(self._total_zone_mb)} MB · Min Safe: {fmt_int(bounds.min_mb)} MB",
         )
         self._preview = DraggableResizeBar(part.fstype, allow_move=True)
         self.body.addWidget(self._preview)
@@ -149,7 +143,7 @@ class CreateDialog(ThemedDialog):
         self._max_mb, self._syncing = usable_bytes // MIB, False
         self.add_header(
             f"Create Partition on /dev/{gap.disk}",
-            f"Available unallocated space: {format_bytes(usable_bytes)} ({self._max_mb:,} MB)",
+            f"Available space: {format_bytes(usable_bytes)} ({fmt_int(self._max_mb)} MB)",
         )
         self.preview = DraggableResizeBar("ext4", allow_move=False)
         self.body.addWidget(self.preview)
@@ -216,7 +210,7 @@ class SplitDialog(ThemedDialog):
         self._syncing = False
         self.add_header(
             f"Split /dev/{part.name}",
-            f"Total: {self._total_mb:,} MB · Drag the center handle to split into two partitions.",
+            f"Total: {fmt_int(self._total_mb)} MB · Drag the center handle to split.",
         )
         self.split_bar = DraggableSplitBar(part.fstype, "ext4")
         self.body.addWidget(self.split_bar)
@@ -266,8 +260,8 @@ class SplitDialog(ThemedDialog):
     def _update_summary(self) -> None:
         keep = self.spin_keep.value()
         new_sz = max(0, self._total_mb - keep)
-        self.card_keep.set_value(f"{keep:,} MB")
-        self.card_new.set_value(f"{new_sz:,} MB")
+        self.card_keep.set_value(f"{fmt_int(keep)} MB")
+        self.card_new.set_value(f"{fmt_int(new_sz)} MB")
         self.split_bar.set_metrics(
             self._total_mb, keep, self._min_keep, self._max_keep, self._used_mb
         )

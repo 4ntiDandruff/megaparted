@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QLocale, Qt
 from PyQt6.QtWidgets import (
     QDialog,
     QFrame,
@@ -10,12 +10,31 @@ from PyQt6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
 from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, format_bytes
 from megaparted.ui.theme import PALETTE
+
+
+def fmt_int(value: int) -> str:
+    """Format integer with dot thousands separator (e.g. 476940 -> '476.940')."""
+    return f"{int(value):,}".replace(",", ".")
+
+
+def make_mb_spinbox(lo: int = 0, hi: int = 0, val: int = 0) -> QSpinBox:
+    """Create a right-aligned MB QSpinBox with dot thousands grouping (e.g. '476.940 MB')."""
+    sp = QSpinBox()
+    sp.setLocale(QLocale(QLocale.Language.Indonesian, QLocale.Country.Indonesia))
+    sp.setGroupSeparatorShown(True)
+    sp.setRange(lo, max(lo, hi))
+    sp.setValue(max(lo, min(val, max(lo, hi))))
+    sp.setSuffix(" MB")
+    sp.setAlignment(Qt.AlignmentFlag.AlignRight)
+    sp.setMinimumWidth(168)
+    return sp
 
 
 class ThemedDialog(QDialog):
@@ -122,7 +141,7 @@ class PropertiesDialog(ThemedDialog):
             )
             rows = [
                 ("Device Path", disk.path),
-                ("Capacity", f"{disk.size_human} ({disk.size:,} bytes)"),
+                ("Capacity", f"{disk.size_human} ({fmt_int(disk.size)} bytes)"),
                 ("Partition Table", pt),
                 ("Interface", (disk.tran or "Unknown").upper()),
                 ("Serial Number", disk.serial or "-"),
@@ -147,10 +166,13 @@ class PropertiesDialog(ThemedDialog):
             rows = [
                 ("Partition", "Unallocated Space" if part.is_unallocated else f"/dev/{part.name}"),
                 ("File System", "Free" if part.is_unallocated else (part.fstype or "RAW").upper()),
-                ("Capacity", f"{part.size_human} ({part.size:,} bytes)"),
+                ("Capacity", f"{part.size_human} ({fmt_int(part.size)} bytes)"),
                 ("Used / Free", f"{used_txt} / {free_txt}"),
-                ("Start Offset", f"{part.start_b:,} B ({part.start_b // (1024 * 1024)} MiB)"),
-                ("End Offset", f"{part.end_b:,} B"),
+                (
+                    "Start Offset",
+                    f"{fmt_int(part.start_b)} B ({fmt_int(part.start_b // (1024 * 1024))} MiB)",
+                ),
+                ("End Offset", f"{fmt_int(part.end_b)} B"),
                 ("4K Alignment", align_txt),
                 ("Mountpoints", ", ".join(part.mountpoints) if part.mountpoints else "Unmounted"),
                 ("Flags", ", ".join(part.flags) if part.flags else "-"),
