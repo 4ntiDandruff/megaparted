@@ -68,11 +68,23 @@ class FormatDialog(ThemedDialog):
         self.edit_label.setPlaceholderText("e.g. DATA, BACKUP, EFI")
         self.body.addWidget(self.edit_label)
 
+        self.body.addWidget(QLabel("Cluster Size"))
+        self.combo_cluster = QComboBox()
+        self.combo_cluster.addItems(["Default", "4 KB", "8 KB", "16 KB", "32 KB", "64 KB"])
+        self.body.addWidget(self.combo_cluster)
+
+        self.chk_wipe = QCheckBox("Wipe partition data before formatting")
+        self.body.addWidget(self.chk_wipe)
+
         self.add_footer("OK", "Cancel")
 
     def values(self) -> tuple[str, str]:
         """Return (fs_type, label)."""
         return str(self.combo_fs.currentData()), self.edit_label.text().strip()
+
+    def extra_options(self) -> tuple[str, bool]:
+        """Return (cluster_size, wipe_before_format)."""
+        return self.combo_cluster.currentText(), self.chk_wipe.isChecked()
 
 
 class LabelDialog(ThemedDialog):

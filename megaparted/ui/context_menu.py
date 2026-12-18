@@ -59,6 +59,7 @@ def compute_actions(
                 "recover_part", "Partition Recovery", "recover", readable and has_td,
                 tooltip="" if has_td else missing_tool_hint("testdisk"),
             ),
+            ActionSpec("quick_partition", "Quick Partition", "quick", writable),
             ActionSpec("convert_pt", conv_label, "convert", can_conv),
             ActionSpec("smart_health", "Disk Health (S.M.A.R.T.)", "health", readable),
             ActionSpec("surface_test", "Surface Test (Read-Only)", "surface", readable),
@@ -90,6 +91,7 @@ def compute_actions(
 
     return "PARTITION OPERATIONS", [
         ActionSpec("resize_move", "Resize/Move Partition", "resize", can_resize, PALETTE["accent"]),
+        ActionSpec("one_click_adjust", "1-Click Adjust Space", "adjust", can_resize),
         ActionSpec("split", "Split Partition", "split", can_split),
         ActionSpec("merge", "Merge Partitions", "merge", can_merge),
         ActionSpec("allocate", "Allocate Free Space", "allocate", can_alloc),

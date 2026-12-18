@@ -114,3 +114,35 @@ def copy_session_logs(win: MainWindow) -> None:
 def open_about_dialog(win: MainWindow) -> None:
     """Display the About MegaParted modal dialog."""
     AboutDialog(win).exec()
+
+
+def handle_multi_op_dialog(win: MainWindow, action_key: str) -> bool:
+    """Handle Quick Partition and 1-Click Adjust Space dialogs returning 1..N staged ops."""
+    from PyQt6.QtWidgets import QDialog
+
+    from megaparted.core.errors import DiskEngineError
+    from megaparted.ui.dialogs_adjust import OneClickAdjustDialog
+    from megaparted.ui.dialogs_quick import QuickPartitionDialog
+
+    disk, part = win._find_selected()
+    if disk is None:
+        return False
+    if action_key == "quick_partition":
+        dlg = QuickPartitionDialog(disk, win)
+        if dlg.exec() == QDialog.DialogCode.Accepted:
+            try:
+                for op in dlg.planned_ops():
+                    win.enqueue_op(op)
+            except DiskEngineError as exc:
+                win.banners.show_notice(str(exc), True)
+        return True
+    if action_key == "one_click_adjust" and part is not None and not part.is_unallocated:
+        dlg_a = OneClickAdjustDialog(disk, part, win)
+        if dlg_a.exec() == QDialog.DialogCode.Accepted:
+            try:
+                for op in dlg_a.planned_ops():
+                    win.enqueue_op(op)
+            except DiskEngineError as exc:
+                win.banners.show_notice(str(exc), True)
+        return True
+    return False

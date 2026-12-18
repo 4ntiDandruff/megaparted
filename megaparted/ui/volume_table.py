@@ -102,7 +102,7 @@ class VolumeTableWidget(QFrame):
         assert hdr is not None
         hdr.setStretchLastSection(True)
         hdr.setMinimumSectionSize(56)
-        widths = (224, 108, 92, 114, 110, 160, 86)
+        widths = (255, 98, 92, 118, 96, 185, 80)
         for col, w in enumerate(widths):
             hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.Interactive)
             hdr.resizeSection(col, w)

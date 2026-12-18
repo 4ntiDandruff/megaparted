@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -176,6 +177,16 @@ class ConfirmApplyDialog(ThemedDialog):
         vl.addStretch(1)
         scroll.setWidget(host)
         self.body.addWidget(scroll)
+
+        est = max(5, len(ops) * 8)
+        opt_row = QHBoxLayout()
+        self.chk_check_before = QCheckBox("Check partitions before execution")
+        self.chk_check_before.setChecked(True)
+        lbl_est = QLabel(f"Estimated time: ~{est} sec")
+        lbl_est.setObjectName("mutedLabel")
+        opt_row.addWidget(self.chk_check_before, 1)
+        opt_row.addWidget(lbl_est)
+        self.body.addLayout(opt_row)
 
         self.btn_proceed = self.add_footer("Proceed", "Cancel", danger=True)
 

@@ -18,6 +18,7 @@ from megaparted.ui.context_menu import build_context_menu
 from megaparted.ui.dialogs_base import ConfirmApplyDialog
 from megaparted.ui.disk_map import StackedDiskMapWidget
 from megaparted.ui.icons import app_icon
+from megaparted.ui.menu_router import handle_multi_op_dialog
 from megaparted.ui.op_prompts import prompt_staged_action, run_immediate_action
 from megaparted.ui.progress_dialog import ExecutionProgressDialog
 from megaparted.ui.staging_state import StagingController
@@ -227,16 +228,14 @@ class MainWindow(QMainWindow):
             self.handle_action("clone_disk")
 
     def _handle_wizard_click(self, key: str) -> None:
-        if key == "clone":
-            self._handle_toolbar_clone()
-        else:
-            self.handle_action(key)
+        self._handle_toolbar_clone() if key == "clone" else self.handle_action(key)
 
     def handle_action(self, action_key: str) -> None:
         if self._busy:
             return
-        if action_key == "properties":
-            self.sidebar.show_inspector()
+        if action_key == "properties" or handle_multi_op_dialog(self, action_key):
+            if action_key == "properties":
+                self.sidebar.show_inspector()
             return
         disk, part = self._find_selected()
         handled, rescan = run_immediate_action(
