@@ -151,7 +151,6 @@ class TopToolbar(QFrame):
         busy: bool,
         has_disk: bool = False,
         has_part: bool = False,
-        status_text: str = "",
         caps: ToolCapabilities | None = None,
     ) -> None:
         """Synchronize ribbon button labels, icons, tooltips, and enabled states."""
@@ -186,7 +185,6 @@ class TopToolbar(QFrame):
             if can_win
             else missing_tool_hint("efibootmgr")
         )
-        _ = status_text
 
 
 class StatusBannerArea(QWidget):

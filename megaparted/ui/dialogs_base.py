@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QLocale, Qt
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog,
     QFrame,
@@ -10,7 +10,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
-    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -29,19 +28,6 @@ from megaparted.ui.theme import PALETTE
 def fmt_int(value: int) -> str:
     """Format integer with dot thousands separator (e.g. 476940 -> '476.940')."""
     return format_int_id(value)
-
-
-def make_mb_spinbox(lo: int = 0, hi: int = 0, val: int = 0) -> QSpinBox:
-    """Create a right-aligned MB QSpinBox with dot thousands grouping (e.g. '476.940 MB')."""
-    sp = QSpinBox()
-    sp.setLocale(QLocale(QLocale.Language.Indonesian, QLocale.Country.Indonesia))
-    sp.setGroupSeparatorShown(True)
-    sp.setRange(lo, max(lo, hi))
-    sp.setValue(max(lo, min(val, max(lo, hi))))
-    sp.setSuffix(" MB")
-    sp.setAlignment(Qt.AlignmentFlag.AlignRight)
-    sp.setMinimumWidth(168)
-    return sp
 
 
 class ThemedDialog(QDialog):
