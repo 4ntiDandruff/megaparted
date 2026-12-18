@@ -1,6 +1,6 @@
 # ADR 0004 - Worker QThread Asinkron, Matriks Konflik 4 Aturan, dan Fail-Fast Parsial
 
-- **Status**: Accepted
+- **Status**: Superseded by ADR 0007
 - **Tanggal**: 2026-12-18
 - **Bukti**: `megaparted/workers/task_worker.py`, `megaparted/core/queue_validator.py`, `megaparted/ui/queue_panel.py`, commit `03e99e2`, `5f497f1`
 

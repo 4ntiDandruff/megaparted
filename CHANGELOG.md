@@ -3,6 +3,23 @@
 Semua perubahan penting pada proyek ini dicatat dalam berkas ini.
 Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mematuhi [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-18
+
+### Added
+- Antarmuka 3 zona bergaya AOMEI Partition Assistant Full English dengan tema Light Mode Solid Matte 100% borderless (`TopToolbar`, `ActionSidebar`, `VolumeTableWidget`, `StackedDiskMapWidget`, `AomeiPartitionBar`, dan Right-Click Context Menu penuh).
+- `VirtualLayoutEngine` (`megaparted/core/virtual_engine.py`) dan `StagingController` untuk simulasi langsung antrean multi-operasi berantai (`virt:<disk>:<seq>`) lengkap dengan `Undo`, `Redo`, `Discard`, serta pemetaan ID virtual otomatis pada `QueueWorker`.
+- Operasi geometri & tabel penuh: `Resize/Move Partition` (geser offset awal via `sfdisk --move-data --move-use-fsync`), `Split Partition`, `Merge Partitions` (Unallocated maupun copy-merge 2 partisi data ke folder), `Allocate Free Space`, `Change Flags` (`parted set`), deteksi 4K alignment, `Convert MBR <-> GPT` non-destruktif (`sgdisk`), serta dukungan `BTRFS` dan `linux-swap`.
+- Diagnostik langsung (read-only diizinkan pada disk OS aktif): `Disk Health (S.M.A.R.T.)` (`smartctl -j`), `Check Partition` (`e2fsck`/`fsck.vfat`/`fsck.exfat`/`ntfsfix`/`btrfs check --readonly`), dan `Surface Test` read-only (`badblocks` dengan peta grid 200 blok real-time & Cancel aman).
+- Jalur elevasi hak akses fleksibel: pass-through langsung saat `uid == 0`, default `sudo -n` non-interaktif, serta tombol banner `"Relaunch as Root (pkexec)"` untuk mesin Linux tanpa `NOPASSWD`.
+- ADR baru `0006` (UI Light Matte 3 Zona AOMEI) dan `0007` (Virtual Staging & Geometri Penuh), finalisasi ADR `0005` (`Accepted`), serta suite uji loopback E2E `tests/test_loopback_v03_e2e.py` (total 91 tes otomatis).
+
+### Changed
+- Seluruh operasi tulis tetap mengunci penuh disk sistem OS aktif (`PKNAME`), sementara inspeksi read-only (`Disk Health`, `Surface Test`, `Check Partition` read-only, `Properties`) kini diizinkan pada disk OS.
+- Penutupan jendela (`closeEvent`) dan tombol `Cancel Remaining` dikunci selama fase mutasi struktur in-place agar tabel partisi tidak korup.
+
+### Removed
+- Komponen antarmuka single-drive v0.2 (`drive_delegate.py`, `sidebar_panel.py`, `workspace_card.py`, `queue_panel.py`) yang digantikan penuh oleh tata letak multi-disk 3 zona AOMEI.
+
 ## [0.2.1] - 2026-12-18
 
 ### Added

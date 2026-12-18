@@ -1,6 +1,6 @@
 [project]
 name = "megaparted"
-version = "0.2.1"
+version = "0.3.0"
 description = "Zero-bloat native Linux PyQt6 partition assistant"
 requires-python = ">=3.10"
 

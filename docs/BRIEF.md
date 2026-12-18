@@ -1,35 +1,25 @@
-# BRIEF: MegaParted v0.2.1
+# BRIEF: MegaParted v0.3.0
 
 ## Masalah Nyata & Pengguna
 - **Pengguna**: Teknisi perangkat keras laptop & ponsel pada workstation Linux desktop (X11/Wayland) di meja servis.
-- **Masalah**: Kebutuhan utilitas partisi cepat dan bebas bloat untuk pemulihan, inisialisasi, format, rename label, serta resize flashdisk, SSD, HDD, dan SD card tanpa overhead browser/webview dan tanpa risiko menyentuh disk sistem OS aktif.
+- **Masalah**: Kebutuhan pengelola partisi desktop native Linux dengan alur kerja visual lengkap bergaya AOMEI Partition Assistant (multi-disk overview, simulasi antrean virtual, geometri penuh, konversi MBR <-> GPT, serta diagnostik S.M.A.R.T. & Surface Test) tanpa bloat browser/webview dan tanpa risiko menimpa disk OS aktif.
 
-## Lingkup Aktual (In Scope)
-- Deteksi drive fisik murni (`TYPE=disk`, `size > 0`, skip `zram*`/`loop*`) dengan klasifikasi USB removable, internal, OS disk, serta deteksi disk belum terinisialisasi (`pttype=None`).
-- Operasi antrean terverifikasi pada `megaparted/core/`:
-  - Wipe & Inisialisasi Tabel Partisi (`gpt`, `msdos`, atau `none` raw-wipe + opsional zero-fill 10 MiB).
-  - Create Partition dengan offset byte presisi, diff `lsblk`, batas minimum `36 MiB` (`FAT32`) / `20 MiB` (`exFAT`/`NTFS`/`EXT4`), serta batas 4 primary MBR (`dos`).
-  - Format dan Ganti Label untuk `FAT32`, `exFAT`, `NTFS`, dan `EXT2/3/4` (termasuk unmount rekursif sebelum mutasi).
-  - Resize aman (`EXT2/3/4`, `NTFS`) dengan headroom 16 MiB dan penonaktifan shrink bila ruang terpakai tidak terbaca.
-  - Delete Partition dan sinkronisasi kernel (`partprobe` + `udevadm settle`).
-- Antarmuka PyQt6 100% borderless OLED solid matte (`Fusion`), eksekusi `QThread` non-blocking (`ScanWorker`, `QueueWorker`), validasi konflik antrean 4 aturan, hapus item instan + bar `Undo` inline 6 detik, dan satu dialog konfirmasi fisik sebelum tulis ke disk.
+## Lingkup Aktual (In Scope - v0.3.0)
+- **Antarmuka 3 Zona Gaya AOMEI (Full English, Light Mode Solid Matte 100% Borderless)**:
+  - Top Toolbar (`Apply`, `Undo`, `Redo`, `Discard`, `Refresh`, `Disk Health`, `Surface Test`, `Check Partition`).
+  - Left Sidebar kontekstual (`Disk Operations` / `Partition Operations` / `Unallocated Space`) + daftar `Pending Operations` (hapus instan + bar `Undo` inline 6 detik).
+  - Right Split (`QSplitter` vertikal): Tree/List Volume Table semua disk di atas + Stacked Multi-Disk Map di bawah dengan sinkronisasi klik dua arah dan Right-Click Context Menu penuh.
+- **Virtual Staging Engine**: simulasi murni antrean berantai (`virt:<disk>:<seq>`) langsung pada tabel & peta disk + `Undo`/`Redo`/`Discard`, dipetakan otomatis ke device kernel aktual saat `Apply`.
+- **Operasi Partisi & Tabel (Terkunci 100% dari Disk OS)**:
+  - Wipe & Initialize (`GPT`, `MBR`, `Raw` + zero-fill 10 MiB), Create, Delete, Format & Label (`EXT2/3/4`, `NTFS`, `FAT32`, `exFAT`, `BTRFS`, `linux-swap`).
+  - Geometri penuh: `Resize/Move` (geser `start_b` via `sfdisk --move-data --move-use-fsync`), `Split Partition`, `Merge Partitions` (Unallocated atau 2 partisi data ke folder), `Allocate Free Space`, `Change Flags` (`boot`, `esp`, `hidden`, `msftdata`, `lba`, `swap`), deteksi 4K alignment, dan `Convert MBR <-> GPT` non-destruktif (`sgdisk`).
+- **Diagnostik Langsung (Read-Only Diizinkan pada Disk OS)**: `Disk Health (S.M.A.R.T.)` (`smartctl -j`), `Check Partition` (`e2fsck`/`fsck.vfat`/`fsck.exfat`/`ntfsfix`/`btrfs check --readonly`), dan `Surface Test` read-only (`badblocks` dengan peta grid 200 blok & Cancel aman).
+- **Hak Akses**: default `sudo -n` non-interaktif (pass-through bila `uid == 0`) + tombol inline `"Relaunch as Root (pkexec)"` untuk mesin Linux tanpa `NOPASSWD`.
 
-## Bukan Lingkup (Out of Scope)
-- Geser `start_b` (move partition), manajemen LVM/RAID/LUKS, filesystem Btrfs/XFS/ZFS, atau pemulihan data terhapus.
-- Server HTTP lokal, webview/Electron/WebKitGTK, database lokal/SQLite, telemetri, atau auto-updater jaringan.
+## Peta Milestone Berikutnya (v0.4.0 - Belum Masuk v0.3.0)
+- `Clone Disk` / `Clone Partition` (`partclone`, `gddrescue`), `Partition Recovery` (`testdisk`), serta `Windows Servicing Tools` (`efibootmgr`, `chntpw`, `dislocker`) dengan deteksi paket dinamis.
+- Fitur khusus Windows non-relevan (PC Cleaner, App Mover, Defrag, WinPE, Dynamic Disk) dan `SSD Secure Erase` sengaja tetap di luar lingkup.
 
 ## Batasan Keras
-- Runtime: Linux x86_64, Python 3.10+ (teruji di Python 3.14.4), `python3-pyqt6` (Qt 6.10.2 `Fusion`), utilitas standar block Linux, `sudo -n` (non-interaktif).
-- Keamanan: nol `shell=True`, sanitasi regex strict `\A[a-zA-Z0-9_-]+\Z`, proteksi total seluruh disk OS induk via `PKNAME` (`/`, `/boot`, `/boot/efi`, `[SWAP]`).
-- Kualitas & Resource: seluruh berkas kode `<300` baris, 0% CPU saat idle, `VmRSS` aktual terukur `73.3 MB` di Python 3.14 + Qt 6.10.2.
-
-## Asumsi Belum Terverifikasi
-- Sesi Wayland murni belum diuji langsung di workstation target (mesin berjalan di KDE Plasma 6 X11; jalur Wayland diverifikasi melalui logika deteksi socket `wayland-0` di `launch.sh` dan `megaparted/__main__.py`).
-- Akses `sudo -n` (NOPASSWD) diasumsikan aktif pada workstation operator; fallback prompt Polkit/`pkexec` belum dibangun (lihat `docs/adr/0005-eksklusif-sudo-non-interaktif-untuk-operasi-blok.md`).
-- Deteksi OS disk ber-LVM/dm-crypt bersarang baru diverifikasi via unit test mock (`tests/test_safety_and_parsers.py`), belum pada disk fisik ber-LUKS/LVM nyata.
-
-## Kriteria Hijau Manual Operator
-1. Buka aplikasi lewat menu desktop (`MegaParted`) atau `./launch.sh` dari terminal tanpa warning stderr.
-2. Pastikan disk sistem OS bertanda ikon perisai merah dan seluruh tombol aksi (termasuk `Wipe & Inisialisasi`) dalam keadaan nonaktif.
-3. Colok flashdisk uji, tambahkan 1 operasi ke antrean, hapus item secara instan, lalu klik `Urungkan` dalam 6 detik untuk memastikan item kembali di posisi semula.
-4. Uji minimal 1 siklus nyata (mis. `Wipe & Inisialisasi` -> `Partisi Baru` -> `Ganti Label`) pada flashdisk uji dan pastikan progress berjalan mulus tanpa freeze UI serta hasil tampil otomatis setelah selesai.
+- Runtime: Linux x86_64, Python 3.10+ (teruji Python 3.14.4), `python3-pyqt6` (Qt 6.10.2 `Fusion`), utilitas standar block Linux (`util-linux`, `parted`, `gdisk`/`sgdisk`, `e2fsprogs`, `ntfs-3g`, `dosfstools`, `exfatprogs`, `btrfs-progs`, `smartmontools`).
+- Keamanan: nol `shell=True`, sanitasi regex `\A[a-zA-Z0-9_-]+\Z`, fail-closed OS disk guard (`PKNAME` untuk `/`, `/boot`, `/boot/efi`, `[SWAP]`), seluruh berkas kode `<300` baris, `VmRSS` terukur `78.9 MB`.

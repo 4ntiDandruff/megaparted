@@ -1,6 +1,6 @@
 # ADR 0001 - Gunakan PyQt6 Native (Qt6 Fusion) 100% Borderless OLED Tanpa Webview
 
-- **Status**: Accepted
+- **Status**: Superseded by ADR 0006 (palet & tata letak multi-disk)
 - **Tanggal**: 2026-12-18
 - **Bukti**: `megaparted/__main__.py`, `megaparted/ui/theme.py`, `megaparted/ui/icons.py`, commit `7232ce1`, `50b46f4`, `d9a746f`
 
