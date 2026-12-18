@@ -16,10 +16,9 @@ from PyQt6.QtWidgets import (
 from megaparted.core.models import PartitionInfo, ResizeBounds, format_bytes
 from megaparted.core.ops_partition import MIN_CREATE_MB
 from megaparted.core.scanner import MIB
-from megaparted.ui.dialogs_base import ThemedDialog
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
 from megaparted.ui.dialogs_ops import FORMAT_FS_CHOICES
 from megaparted.ui.resize_slider import DraggableResizeBar
-from megaparted.ui.theme import PALETTE
 
 
 class ResizeMoveDialog(ThemedDialog):
@@ -173,11 +172,15 @@ class CreateDialog(ThemedDialog):
             self.combo_fs.addItem(text, code)
         self.body.addWidget(self.combo_fs)
 
-        self.body.addWidget(QLabel("Partition Size (MB)"))
+        sz_row = QHBoxLayout()
+        sz_row.addWidget(QLabel("Partition Size (MB):"), 1)
         self.spin_mb = QSpinBox()
         self.spin_mb.setSuffix(" MB")
+        self.spin_mb.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.spin_mb.setMinimumWidth(144)
+        sz_row.addWidget(self.spin_mb)
+        self.body.addLayout(sz_row)
         self.slider = QSlider(Qt.Orientation.Horizontal)
-        self.body.addWidget(self.spin_mb)
         self.body.addWidget(self.slider)
 
         self.body.addWidget(QLabel("Volume Label (optional)"))
@@ -223,19 +226,29 @@ class SplitDialog(ThemedDialog):
             f"Original size: {self._total_mb} MB. Choose how much space stays on /dev/{part.name}.",
         )
 
-        self.lbl_summary = QLabel()
-        self.lbl_summary.setStyleSheet(
-            f"background-color: {PALETTE['bg_subtle']}; border-radius: 8px; "
-            "padding: 10px; font-weight: 600;"
-        )
-        self.body.addWidget(self.lbl_summary)
+        cards = QHBoxLayout()
+        cards.setSpacing(10)
+        self.card_keep = MetricCard(f"Keep on /dev/{part.name}", "-")
+        self.card_new = MetricCard("New Partition", "-")
+        cards.addWidget(self.card_keep, 1)
+        cards.addWidget(self.card_new, 1)
+        self.body.addLayout(cards)
 
+        k_row = QHBoxLayout()
+        k_row.addWidget(QLabel(f"Keep on /dev/{part.name} (MB):"), 1)
         self.spin_keep = QSpinBox()
         self.spin_keep.setRange(min_keep, max_keep)
         self.spin_keep.setValue((min_keep + max_keep) // 2)
         self.spin_keep.setSuffix(" MB")
-        self.body.addWidget(QLabel(f"Keep on /dev/{part.name} (MB)"))
-        self.body.addWidget(self.spin_keep)
+        self.spin_keep.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.spin_keep.setMinimumWidth(144)
+        k_row.addWidget(self.spin_keep)
+        self.body.addLayout(k_row)
+
+        self.slider_keep = QSlider(Qt.Orientation.Horizontal)
+        self.slider_keep.setRange(min_keep, max_keep)
+        self.slider_keep.setValue(self.spin_keep.value())
+        self.body.addWidget(self.slider_keep)
 
         self.body.addWidget(QLabel("New Partition File System"))
         self.combo_fs = QComboBox()
@@ -248,6 +261,8 @@ class SplitDialog(ThemedDialog):
         self.edit_label.setPlaceholderText("e.g. DATA2")
         self.body.addWidget(self.edit_label)
 
+        self.spin_keep.valueChanged.connect(self.slider_keep.setValue)
+        self.slider_keep.valueChanged.connect(self.spin_keep.setValue)
         self.spin_keep.valueChanged.connect(self._update_summary)
         self._update_summary()
         self.add_footer("OK", "Cancel")
@@ -255,7 +270,8 @@ class SplitDialog(ThemedDialog):
     def _update_summary(self) -> None:
         keep = self.spin_keep.value()
         new_sz = max(0, self._total_mb - keep)
-        self.lbl_summary.setText(f"Original: {keep} MB   |   New Partition: {new_sz} MB")
+        self.card_keep.set_value(f"{keep:,} MB")
+        self.card_new.set_value(f"{new_sz:,} MB")
 
     def values(self) -> tuple[int, str, str]:
         """Return (keep_size_mb, new_fs, new_label)."""

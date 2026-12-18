@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QComboBox, QLabel, QLineEdit, QSpinBox, QWidget
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSpinBox, QWidget
 
 from megaparted.core.models import DiskInfo, PartitionInfo
 from megaparted.core.scanner import MIB, MIN_RESIZE_MB, get_resize_bounds
@@ -104,10 +105,14 @@ class AllocateDialog(ThemedDialog):
                 )
         self.body.addWidget(self.combo_donor)
 
-        self.body.addWidget(QLabel("Amount to Allocate (MB)"))
+        s_row = QHBoxLayout()
+        s_row.addWidget(QLabel("Amount to Allocate (MB):"), 1)
         self.spin_mb = QSpinBox()
         self.spin_mb.setSuffix(" MB")
-        self.body.addWidget(self.spin_mb)
+        self.spin_mb.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.spin_mb.setMinimumWidth(144)
+        s_row.addWidget(self.spin_mb)
+        self.body.addLayout(s_row)
 
         note = QLabel(
             "Intermediate partitions between donor and target shift via sfdisk --move-data."

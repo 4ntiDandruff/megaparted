@@ -79,11 +79,7 @@ class UsageBarDelegate(QStyledItemDelegate):
             fill_col = (
                 PALETTE["danger"]
                 if pct_val >= 90
-                else (
-                    PALETTE["warning"]
-                    if pct_val >= 75
-                    else str(index.data(ROLE_COLOR_HEX) or PALETTE["accent"])
-                )
+                else (PALETTE["warning"] if pct_val >= 75 else PALETTE["accent"])
             )
             painter.setBrush(QColor(fill_col))
             painter.drawRoundedRect(

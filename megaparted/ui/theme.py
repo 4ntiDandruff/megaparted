@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 PALETTE = {
     "bg_canvas": "#E8EEF5",
     "bg_panel": "#FFFFFF",
@@ -62,6 +64,9 @@ def fs_stripe_color(fstype: str | None, is_unallocated: bool, is_system: bool) -
 def build_stylesheet() -> str:
     """Build 100% borderless solid matte Light Mode AOMEI QSS stylesheet."""
     p = PALETTE
+    svg_dir = Path(__file__).resolve().parent / "svg"
+    ic_down = (svg_dir / "chevron_down.svg").as_posix()
+    ic_up = (svg_dir / "chevron_up.svg").as_posix()
     return f"""
 QMainWindow, QDialog {{
     background-color: {p["bg_canvas"]};
@@ -157,6 +162,10 @@ QPushButton#primaryBtn:disabled {{
 }}
 QPushButton#dangerBtn {{ background-color: {p["danger"]}; color: #FFFFFF; }}
 QPushButton#dangerBtn:hover {{ background-color: {p["danger_hover"]}; }}
+QPushButton#dangerBtn:disabled {{
+    background-color: {p["bg_disabled"]};
+    color: {p["text_disabled"]};
+}}
 QPushButton#sidebarOpBtn {{
     background-color: transparent;
     color: {p["text_primary"]};
@@ -179,7 +188,7 @@ QTreeWidget {{
     font-size: 13px;
     show-decoration-selected: 1;
 }}
-QTreeWidget::item {{ padding: 6px 8px; min-height: 30px; border: none; }}
+QTreeWidget::item {{ padding: 6px 8px; min-height: 32px; border: none; }}
 QTreeWidget::item:hover {{ background-color: {p["bg_hover"]}; }}
 QTreeWidget::item:selected {{ background-color: {p["bg_selected"]}; color: {p["text_primary"]}; }}
 QHeaderView::section {{
@@ -200,9 +209,15 @@ QLineEdit, QComboBox, QSpinBox, QTextEdit {{
     font-size: 13px;
 }}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ background-color: {p["bg_selected"]}; }}
-QComboBox::drop-down, QSpinBox::up-button, QSpinBox::down-button {{
-    border: none; background: transparent; width: 24px;
+QComboBox {{ padding-right: 28px; }}
+QSpinBox {{ padding-right: 26px; }}
+QComboBox::drop-down {{ border: none; background: transparent; width: 28px; }}
+QComboBox::down-arrow {{ image: url({ic_down}); width: 12px; height: 12px; }}
+QSpinBox::up-button, QSpinBox::down-button {{
+    border: none; background: transparent; width: 22px;
 }}
+QSpinBox::up-arrow {{ image: url({ic_up}); width: 10px; height: 10px; }}
+QSpinBox::down-arrow {{ image: url({ic_down}); width: 10px; height: 10px; }}
 QComboBox QAbstractItemView {{
     background-color: {p["bg_panel"]};
     color: {p["text_primary"]};

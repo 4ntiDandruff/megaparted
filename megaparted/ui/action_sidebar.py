@@ -72,12 +72,14 @@ class ActionSidebar(QFrame):
 
         self.lbl_ctx_title = QLabel("OPERATIONS")
         self.lbl_ctx_title.setObjectName("sectionEyebrow")
+        self.lbl_ctx_title.setContentsMargins(2, 4, 0, 2)
         root.addWidget(self.lbl_ctx_title)
         self._ops_scroll, self._ops_layout = _scroll_box(2)
         root.addWidget(self._ops_scroll, 3)
 
         lbl_wiz = QLabel("WIZARDS")
         lbl_wiz.setObjectName("sectionEyebrow")
+        lbl_wiz.setContentsMargins(2, 8, 0, 2)
         root.addWidget(lbl_wiz)
         self._wiz_btns: dict[str, QPushButton] = {}
         for key, text, icon_name in _WIZARDS:
@@ -88,6 +90,7 @@ class ActionSidebar(QFrame):
 
         self.lbl_queue_title = QLabel("PENDING OPERATIONS (0)")
         self.lbl_queue_title.setObjectName("sectionEyebrow")
+        self.lbl_queue_title.setContentsMargins(2, 8, 0, 2)
         root.addWidget(self.lbl_queue_title)
         root.addWidget(self._build_undo_banner())
         self._q_scroll, self._q_layout = _scroll_box(6)
@@ -157,7 +160,6 @@ class ActionSidebar(QFrame):
         qf.addWidget(self.btn_side_discard, 1)
         self._q_footer.hide()
         return self._q_footer
-
     def _clear_layout(self, lay: QVBoxLayout) -> None:
         while lay.count():
             w = lay.takeAt(0).widget()
@@ -165,7 +167,6 @@ class ActionSidebar(QFrame):
                 w.hide()
                 w.setParent(None)
                 w.deleteLater()
-
     def _update_target_card(self, disk: DiskInfo | None, part: PartitionInfo | None) -> None:
         if disk is None:
             self._target_icon.setPixmap(make_icon("disk", PALETTE["text_muted"], 22).pixmap(22, 22))

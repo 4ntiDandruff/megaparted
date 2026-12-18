@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QDialog,
     QFrame,
@@ -58,11 +59,14 @@ class ThemedDialog(QDialog):
         if cancel_text:
             btn_cancel = QPushButton(cancel_text)
             btn_cancel.setMinimumHeight(44)
+            btn_cancel.setMinimumWidth(90)
             btn_cancel.clicked.connect(self.reject)
             row.addWidget(btn_cancel)
         btn_ok = QPushButton(ok_text)
-        btn_ok.setObjectName("dangerBtn" if danger else "primaryBtn")
+        if cancel_text:
+            btn_ok.setObjectName("dangerBtn" if danger else "primaryBtn")
         btn_ok.setMinimumHeight(44)
+        btn_ok.setMinimumWidth(96)
         btn_ok.clicked.connect(self.accept)
         row.addWidget(btn_ok)
         self.body.addLayout(row)
@@ -113,7 +117,9 @@ class PropertiesDialog(ThemedDialog):
             pt = (disk.pttype or "RAW").upper()
             if pt == "DOS":
                 pt = "MBR"
-            self.add_header(f"/dev/{disk.name}", disk.model or "Physical Storage Device")
+            self.add_header(
+                f"Disk Properties - /dev/{disk.name}", disk.model or "Physical Storage Device"
+            )
             rows = [
                 ("Device Path", disk.path),
                 ("Capacity", f"{disk.size_human} ({disk.size:,} bytes)"),
@@ -124,7 +130,13 @@ class PropertiesDialog(ThemedDialog):
                 ("Partitions", str(sum(1 for s in disk.layout if not s.is_unallocated))),
             ]
         else:
-            self.add_header(part.label or part.name, f"On /dev/{disk.name}")
+            lbl = f"Label: {part.label} · " if part.label else ""
+            hdr_t = (
+                "Unallocated Space"
+                if part.is_unallocated
+                else f"Partition Properties - /dev/{part.name}"
+            )
+            self.add_header(hdr_t, f"{lbl}On /dev/{disk.name}")
             used_txt = format_bytes(part.fs_used) if part.fs_used is not None else "Unknown"
             free_txt = (
                 format_bytes(max(0, part.size - part.fs_used))
@@ -155,6 +167,7 @@ class PropertiesDialog(ThemedDialog):
             k_lbl.setObjectName("mutedLabel")
             v_lbl = QLabel(val)
             v_lbl.setStyleSheet("font-weight: 600;")
+            v_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             v_lbl.setWordWrap(True)
             hl.addWidget(k_lbl, 1)
             hl.addWidget(v_lbl, 2)

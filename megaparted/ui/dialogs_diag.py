@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRect, Qt
+from PyQt6.QtCore import QRectF, Qt
 from PyQt6.QtGui import QColor, QPainter, QPaintEvent
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -99,12 +99,10 @@ class SmartHealthDialog(ThemedDialog):
             item = QTreeWidgetItem([attr, val, status])
             item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self.tree.addTopLevelItem(item)
-
     def _on_failed(self, err: str) -> None:
         self.card_health.set_value("ERROR", PALETTE["danger_soft"], PALETTE["danger"])
         self.lbl_serial.setText(err)
         self.lbl_serial.setStyleSheet(f"color: {PALETTE['danger']}; font-size: 12px;")
-
     def closeEvent(self, event) -> None:
         if self._worker.isRunning():
             self._worker.wait(2000)
@@ -144,11 +142,11 @@ class CheckPartitionDialog(ThemedDialog):
         row = QHBoxLayout()
         row.addStretch(1)
         self.btn_close = QPushButton("Close")
-        self.btn_close.setMinimumHeight(44)
+        self.btn_close.setMinimumSize(90, 44)
         self.btn_close.clicked.connect(self.accept)
         self.btn_start = QPushButton("Start Check")
         self.btn_start.setObjectName("primaryBtn")
-        self.btn_start.setMinimumHeight(44)
+        self.btn_start.setMinimumSize(96, 44)
         self.btn_start.clicked.connect(self._start_check)
         row.addWidget(self.btn_close)
         row.addWidget(self.btn_start)
@@ -205,15 +203,18 @@ class _SurfaceGridWidget(QWidget):
 
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.setPen(Qt.PenStyle.NoPen)
-        cols, rows, gap = 20, 10, 4
-        cw = max(6, (self.width() - gap * (cols - 1)) // cols)
-        ch = max(6, (self.height() - gap * (rows - 1)) // rows)
+        p.setBrush(QColor(PALETTE["bg_subtle"]))
+        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 10, 10)
+        pad, cols, rows, gap = 10, 20, 10, 4
+        cw = max(6.0, (self.width() - 2 * pad - gap * (cols - 1)) / cols)
+        ch = max(6.0, (self.height() - 2 * pad - gap * (rows - 1)) / rows)
         colors = {0: "#CBD5E1", 1: PALETTE["success"], 2: PALETTE["danger"]}
         for idx, st in enumerate(self._states[: cols * rows]):
             r, c = divmod(idx, cols)
             p.setBrush(QColor(colors.get(st, "#CBD5E1")))
-            p.drawRoundedRect(QRect(c * (cw + gap), r * (ch + gap), cw, ch), 3, 3)
+            p.drawRoundedRect(QRectF(pad + c * (cw + gap), pad + r * (ch + gap), cw, ch), 3, 3)
         p.end()
 
 
@@ -237,18 +238,18 @@ class SurfaceTestDialog(ThemedDialog):
         self.pbar.setValue(0)
         self.body.addWidget(self.pbar)
 
-        self.lbl_stats = QLabel("Ready to scan. Green = Healthy, Red = Bad Sector.")
+        self.lbl_stats = QLabel("Ready to scan · Gray: Untested · Green: Healthy · Red: Bad")
         self.lbl_stats.setObjectName("mutedLabel")
         self.body.addWidget(self.lbl_stats)
 
         row = QHBoxLayout()
         row.addStretch(1)
         self.btn_cancel = QPushButton("Close")
-        self.btn_cancel.setMinimumHeight(44)
+        self.btn_cancel.setMinimumSize(90, 44)
         self.btn_cancel.clicked.connect(self._on_cancel_or_close)
         self.btn_start = QPushButton("Start")
         self.btn_start.setObjectName("primaryBtn")
-        self.btn_start.setMinimumHeight(44)
+        self.btn_start.setMinimumSize(96, 44)
         self.btn_start.clicked.connect(self._start_scan)
         row.addWidget(self.btn_cancel)
         row.addWidget(self.btn_start)
@@ -272,15 +273,13 @@ class SurfaceTestDialog(ThemedDialog):
             self.btn_cancel.setText("Close")
         else:
             self.lbl_stats.setText(
-                f"{snap.percent:.1f}%  |  Speed: {snap.speed_mbs:.1f} MB/s  |  "
+                f"{snap.percent:.1f}% · Speed: {snap.speed_mbs:.1f} MB/s · "
                 f"Bad Blocks: {snap.bad_blocks}"
             )
-
     def _on_failed(self, err: str) -> None:
         self.lbl_stats.setText(err)
         self.btn_start.setEnabled(True)
         self.btn_cancel.setText("Close")
-
     def _on_cancel_or_close(self) -> None:
         if self._worker is not None and self._worker.isRunning():
             self._worker.cancel()

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QPoint, Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtWidgets import (
     QFrame,
@@ -215,6 +215,12 @@ class StackedDiskMapWidget(QFrame):
         for dname, bar in self._bars.items():
             bar.set_selection(part if dname == disk_name else None)
         if disk_name and disk_name in self._headers:
-            row_w = self._headers[disk_name].parentWidget()
+            self._scroll_to_disk(disk_name)
+
+    def _scroll_to_disk(self, disk_name: str) -> None:
+        def _go() -> None:
+            hdr = self._headers.get(disk_name)
+            row_w = hdr.parentWidget() if hdr is not None else None
             if row_w is not None:
                 self._scroll.ensureWidgetVisible(row_w, 0, 8)
+        QTimer.singleShot(0, _go)

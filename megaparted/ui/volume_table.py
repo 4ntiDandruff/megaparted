@@ -150,13 +150,9 @@ class VolumeTableWidget(QFrame):
         self._suppress = False
 
     def _make_part_item(
-        self, seg: PartitionInfo, disk_is_sys: bool, right_align: Qt.AlignmentFlag
+        self, seg: PartitionInfo, _disk_is_sys: bool, right_align: Qt.AlignmentFlag
     ) -> QTreeWidgetItem:
-        color_hex = (
-            PALETTE["warning"]
-            if seg.pending_tag
-            else fs_stripe_color(seg.fstype, seg.is_unallocated, disk_is_sys)
-        )
+        color_hex = fs_stripe_color(seg.fstype, seg.is_unallocated, is_system=False)
         if seg.is_unallocated:
             item = QTreeWidgetItem(
                 [
@@ -198,7 +194,6 @@ class VolumeTableWidget(QFrame):
         )
         item.setData(1, ROLE_COLOR_HEX, color_hex)
         item.setData(5, ROLE_USAGE_PCT, pct_val)
-        item.setData(5, ROLE_COLOR_HEX, color_hex)
         for col in (2, 3, 4):
             item.setTextAlignment(col, right_align)
         if seg.pending_tag:

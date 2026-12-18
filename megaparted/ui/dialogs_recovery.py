@@ -50,31 +50,36 @@ class PartitionRecoveryDialog(ThemedDialog):
         )
         hdr = self.tree.header()
         assert hdr is not None
-        for c in range(5):
-            hdr.setSectionResizeMode(c, QHeaderView.ResizeMode.ResizeToContents)
+        for c, w in ((0, 86), (1, 98), (2, 76), (3, 96), (4, 96)):
+            hdr.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
+            hdr.resizeSection(c, w)
         hdr.setStretchLastSection(True)
         self.tree.currentItemChanged.connect(self._on_row_changed)
         self.body.addWidget(self.tree)
 
         row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        self.btn_close = QPushButton("Close")
+        self.btn_close.setMinimumHeight(44)
+        self.btn_close.setMinimumWidth(90)
+        self.btn_close.clicked.connect(self._on_close)
+        row.addWidget(self.btn_close)
+
         self.btn_scan = QPushButton("Quick Search")
         self.btn_scan.setObjectName("primaryBtn")
         self.btn_scan.setMinimumHeight(44)
+        self.btn_scan.setMinimumWidth(120)
         self.btn_scan.clicked.connect(self._start_scan)
         row.addWidget(self.btn_scan)
 
         self.btn_restore = QPushButton("Restore Selected")
         self.btn_restore.setObjectName("dangerBtn")
         self.btn_restore.setMinimumHeight(44)
+        self.btn_restore.setMinimumWidth(140)
         self.btn_restore.setEnabled(False)
         self.btn_restore.clicked.connect(self._restore_selected)
         row.addWidget(self.btn_restore)
-
-        row.addStretch(1)
-        self.btn_close = QPushButton("Close")
-        self.btn_close.setMinimumHeight(44)
-        self.btn_close.clicked.connect(self._on_close)
-        row.addWidget(self.btn_close)
         self.body.addLayout(row)
 
     def _start_scan(self) -> None:

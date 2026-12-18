@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -53,11 +54,14 @@ class CloneDiskDialog(ThemedDialog):
         self.spin_retries = QSpinBox()
         self.spin_retries.setRange(0, 3)
         self.spin_retries.setValue(2)
+        self.spin_retries.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.spin_retries.setMinimumWidth(104)
         row_r.addWidget(self.spin_retries)
         self.body.addLayout(row_r)
 
         self.pbar = QProgressBar()
         self.pbar.setRange(0, 100)
+        self.pbar.setValue(0)
         self.body.addWidget(self.pbar)
 
         self.lbl_status = QLabel(
@@ -73,10 +77,12 @@ class CloneDiskDialog(ThemedDialog):
         btns.addStretch(1)
         self.btn_close = QPushButton("Close")
         self.btn_close.setMinimumHeight(44)
+        self.btn_close.setMinimumWidth(90)
         self.btn_close.clicked.connect(self._on_cancel_or_close)
         self.btn_start = QPushButton("Start Clone")
         self.btn_start.setObjectName("dangerBtn")
         self.btn_start.setMinimumHeight(44)
+        self.btn_start.setMinimumWidth(116)
         self.btn_start.setEnabled(self.combo_dst.count() > 0)
         self.btn_start.clicked.connect(self._start)
         btns.addWidget(self.btn_close)
@@ -197,6 +203,7 @@ class ClonePartitionDialog(ThemedDialog):
 
         self.pbar = QProgressBar()
         self.pbar.setRange(0, 100)
+        self.pbar.setValue(0)
         self.body.addWidget(self.pbar)
 
         can_run = self.combo_dst.count() > 0 and self.combo_mode.count() > 0
@@ -213,10 +220,12 @@ class ClonePartitionDialog(ThemedDialog):
         btns.addStretch(1)
         self.btn_close = QPushButton("Close")
         self.btn_close.setMinimumHeight(44)
+        self.btn_close.setMinimumWidth(90)
         self.btn_close.clicked.connect(self._on_cancel_or_close)
         self.btn_start = QPushButton("Start Clone")
         self.btn_start.setObjectName("dangerBtn")
         self.btn_start.setMinimumHeight(44)
+        self.btn_start.setMinimumWidth(116)
         self.btn_start.setEnabled(can_run)
         self.btn_start.clicked.connect(self._start)
         btns.addWidget(self.btn_close)

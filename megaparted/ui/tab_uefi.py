@@ -59,11 +59,11 @@ class UefiBootTab(QWidget):
         self.tree.setHeaderLabels(["Boot ID", "Label", "Status", "Device / EFI Path"])
         hdr = self.tree.header()
         assert hdr is not None
-        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
-        hdr.resizeSection(1, 230)
-        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        for c, w in ((0, 82), (1, 190), (2, 118)):
+            hdr.setSectionResizeMode(c, QHeaderView.ResizeMode.Interactive)
+            hdr.resizeSection(c, w)
         hdr.setStretchLastSection(True)
+        self.tree.currentItemChanged.connect(lambda *_: self._sync_btn_state())
         lay.addWidget(self.tree)
 
         row = QHBoxLayout()
@@ -74,11 +74,11 @@ class UefiBootTab(QWidget):
         self.btn_toggle = self._mk_btn("Toggle Active", self._toggle_active)
         self.btn_del = self._mk_btn("Delete Entry", self._delete_entry, danger=True)
         self.btn_ref = self._mk_btn("Refresh", self.refresh)
-        for b in (
-            self.btn_up, self.btn_down, self.btn_next, self.btn_toggle, self.btn_del, self.btn_ref
-        ):
-            b.setEnabled(available)
+        self._item_btns = (self.btn_up, self.btn_down, self.btn_next, self.btn_toggle, self.btn_del)
+        for b in (*self._item_btns, self.btn_ref):
+            b.setEnabled(False)
             row.addWidget(b)
+        self.btn_ref.setEnabled(available)
         row.addStretch(1)
         lay.addLayout(row)
 
@@ -129,7 +129,13 @@ class UefiBootTab(QWidget):
             self.tree.addTopLevelItem(item)
 
         order_txt = ", ".join(state.order) if state.order else "-"
-        self.lbl_info.setText(f"Current: Boot{state.current or '-'}  |  Order: {order_txt}")
+        self.lbl_info.setText(f"Current: Boot{state.current or '-'} · Order: {order_txt}")
+        self._sync_btn_state()
+
+    def _sync_btn_state(self) -> None:
+        has_sel = self._available and self._selected_entry() is not None
+        for b in self._item_btns:
+            b.setEnabled(has_sel)
 
     def _selected_entry(self) -> EfiBootEntry | None:
         cur = self.tree.currentItem()
