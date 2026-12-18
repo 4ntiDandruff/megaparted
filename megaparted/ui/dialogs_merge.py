@@ -1,4 +1,4 @@
-"""Dialogs for Merge Partitions (Unallocated or adjacent data) and Allocate Free Space."""
+"""Dialogs for Merge Partitions and Allocate Free Space with unified GB/MB toggle."""
 
 from __future__ import annotations
 
@@ -7,8 +7,14 @@ from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSlider, 
 
 from megaparted.core.models import DiskInfo, PartitionInfo
 from megaparted.core.scanner import MIB, MIN_RESIZE_MB, get_resize_bounds
-from megaparted.ui.dialogs_base import MetricCard, ThemedDialog, fmt_int, make_mb_spinbox
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
 from megaparted.ui.theme import PALETTE
+from megaparted.ui.unit_controls import (
+    SmartSizeSpinBox,
+    UnitToggle,
+    default_unit_for_mb,
+    format_mb_unit,
+)
 
 
 class MergeDialog(ThemedDialog):
@@ -78,17 +84,13 @@ class AllocateDialog(ThemedDialog):
     def __init__(
         self, disk: DiskInfo, target: PartitionInfo, parent: QWidget | None = None
     ) -> None:
-        super().__init__("Allocate Free Space", width=500, parent=parent)
+        super().__init__("Allocate Free Space", width=520, parent=parent)
         self._target_mb = target.size // MIB
-        self._donor_sizes: dict[str, int] = {}
-        self.add_header(
-            f"Allocate Free Space to /dev/{target.name}",
-            f"Target current size: {target.size_human}. Choose a donor partition to borrow space.",
-        )
-
-        self.body.addWidget(QLabel("Donor Partition (Free Space Source)"))
-        self.combo_donor = QComboBox()
         self._donor_max: dict[str, int] = {}
+        self._donor_sizes: dict[str, int] = {}
+        self._donor_segs: list[tuple[PartitionInfo, int]] = []
+        self._syncing = False
+
         for seg in disk.layout:
             if seg.is_unallocated or seg.name == target.name:
                 continue
@@ -103,9 +105,17 @@ class AllocateDialog(ThemedDialog):
             if spare_mb >= MIN_RESIZE_MB:
                 self._donor_max[seg.name] = spare_mb
                 self._donor_sizes[seg.name] = seg.size // MIB
-                self.combo_donor.addItem(
-                    f"/dev/{seg.name} ({seg.size_human}, {fmt_int(spare_mb)} MB spare)", seg.name
-                )
+                self._donor_segs.append((seg, spare_mb))
+
+        max_any = max([self._target_mb, *self._donor_max.values()], default=0)
+        u = default_unit_for_mb(max_any)
+        self.unit_toggle = UnitToggle(u)
+        self._sub_lbl = self.add_header(
+            f"Allocate Free Space to /dev/{target.name}", " ", self.unit_toggle
+        )
+
+        self.body.addWidget(QLabel("Donor Partition (Free Space Source)"))
+        self.combo_donor = QComboBox()
         self.body.addWidget(self.combo_donor)
 
         cards = QHBoxLayout()
@@ -117,16 +127,14 @@ class AllocateDialog(ThemedDialog):
         self.body.addLayout(cards)
 
         s_row = QHBoxLayout()
-        s_row.addWidget(QLabel("Amount to Allocate (MB):"), 1)
-        self.spin_mb = make_mb_spinbox()
+        self._lbl_amt = QLabel("")
+        self.spin_mb = SmartSizeSpinBox(u)
+        s_row.addWidget(self._lbl_amt, 1)
         s_row.addWidget(self.spin_mb)
         self.body.addLayout(s_row)
 
         self.slider_mb = QSlider(Qt.Orientation.Horizontal)
         self.body.addWidget(self.slider_mb)
-        self.spin_mb.valueChanged.connect(self.slider_mb.setValue)
-        self.slider_mb.valueChanged.connect(self.spin_mb.setValue)
-        self.spin_mb.valueChanged.connect(self._update_cards)
 
         note = QLabel(
             "Intermediate partitions between donor and target shift via sfdisk --move-data."
@@ -138,27 +146,78 @@ class AllocateDialog(ThemedDialog):
         )
         self.body.addWidget(note)
 
+        self.unit_toggle.unitChanged.connect(self._on_unit_changed)
         self.combo_donor.currentIndexChanged.connect(self._sync_bounds)
+        self.spin_mb.mbChanged.connect(self._on_spin_changed)
+        self.slider_mb.valueChanged.connect(self._on_slider_changed)
+        self._populate_donors(u)
+        self._sync_unit_texts(u)
         self._sync_bounds()
         btn_ok = self.add_footer("OK", "Cancel")
         btn_ok.setEnabled(self.combo_donor.count() > 0)
+
+    def _populate_donors(self, u: str) -> None:
+        cur_idx = max(0, self.combo_donor.currentIndex())
+        self.combo_donor.blockSignals(True)
+        self.combo_donor.clear()
+        for seg, spare_mb in self._donor_segs:
+            self.combo_donor.addItem(
+                f"/dev/{seg.name} ({seg.size_human}, {format_mb_unit(spare_mb, u)} spare)",
+                seg.name,
+            )
+        if cur_idx < self.combo_donor.count():
+            self.combo_donor.setCurrentIndex(cur_idx)
+        self.combo_donor.blockSignals(False)
+
+    def _on_unit_changed(self, u: str) -> None:
+        self.spin_mb.set_unit(u)
+        self._populate_donors(u)
+        self._sync_unit_texts(u)
+        self._update_cards()
+
+    def _sync_unit_texts(self, u: str) -> None:
+        if self._sub_lbl is not None:
+            self._sub_lbl.setText(
+                f"Target current size: {format_mb_unit(self._target_mb, u)}. "
+                "Borrow free space from another partition on the same disk."
+            )
+        self._lbl_amt.setText(f"Amount to Allocate ({u}):")
 
     def _sync_bounds(self) -> None:
         donor = str(self.combo_donor.currentData() or "")
         hi = self._donor_max.get(donor, MIN_RESIZE_MB)
         top = max(MIN_RESIZE_MB, hi)
-        self.spin_mb.setRange(MIN_RESIZE_MB, top)
+        val = min(hi, max(MIN_RESIZE_MB, hi // 2))
+        self._syncing = True
+        self.spin_mb.set_mb_range(MIN_RESIZE_MB, top)
+        self.spin_mb.set_mb_value(val)
         self.slider_mb.setRange(MIN_RESIZE_MB, top)
-        self.spin_mb.setValue(min(hi, max(MIN_RESIZE_MB, hi // 2)))
+        self.slider_mb.setValue(val)
+        self._syncing = False
         self._update_cards()
 
+    def _on_spin_changed(self, val: int) -> None:
+        if not self._syncing:
+            self._syncing = True
+            self.slider_mb.setValue(val)
+            self._syncing = False
+            self._update_cards()
+
+    def _on_slider_changed(self, val: int) -> None:
+        if not self._syncing:
+            self._syncing = True
+            self.spin_mb.set_mb_value(val)
+            self._syncing = False
+            self._update_cards()
+
     def _update_cards(self) -> None:
+        u = self.unit_toggle.unit
         donor = str(self.combo_donor.currentData() or "")
-        amt = self.spin_mb.value()
+        amt = self.spin_mb.mb_value()
         d_sz = self._donor_sizes.get(donor, 0)
-        self.card_donor.set_value(f"{fmt_int(max(0, d_sz - amt))} MB" if donor else "-")
-        self.card_target.set_value(f"{fmt_int(self._target_mb + amt)} MB")
+        self.card_donor.set_value(format_mb_unit(max(0, d_sz - amt), u) if donor else "-")
+        self.card_target.set_value(format_mb_unit(self._target_mb + amt, u))
 
     def values(self) -> tuple[str, int]:
         """Return (donor_partition_name, alloc_mb)."""
-        return str(self.combo_donor.currentData() or ""), self.spin_mb.value()
+        return str(self.combo_donor.currentData() or ""), self.spin_mb.mb_value()

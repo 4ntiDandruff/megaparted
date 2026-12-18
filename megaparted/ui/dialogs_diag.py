@@ -23,6 +23,7 @@ from megaparted.core.models import (
     PartitionInfo,
     SmartHealthInfo,
     SurfaceTestProgress,
+    format_dec_id,
 )
 from megaparted.ui.dialogs_base import MetricCard, ThemedDialog, fmt_int
 from megaparted.ui.theme import PALETTE
@@ -268,12 +269,13 @@ class SurfaceTestDialog(ThemedDialog):
         self.grid.set_states(snap.block_states)
         self.pbar.setValue(int(snap.percent))
         if snap.finished:
-            self.lbl_stats.setText(f"{snap.summary} ({snap.speed_mbs:.1f} MB/s)")
+            self.lbl_stats.setText(f"{snap.summary} ({format_dec_id(snap.speed_mbs, 1)} MB/s)")
             self.btn_start.setEnabled(True)
             self.btn_cancel.setText("Close")
         else:
             self.lbl_stats.setText(
-                f"{snap.percent:.1f}% · Speed: {snap.speed_mbs:.1f} MB/s · "
+                f"{format_dec_id(snap.percent, 1)}% · "
+                f"Speed: {format_dec_id(snap.speed_mbs, 1)} MB/s · "
                 f"Bad Blocks: {snap.bad_blocks}"
             )
     def _on_failed(self, err: str) -> None:

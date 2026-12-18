@@ -52,7 +52,7 @@ class BottomStatusBar(QFrame):
         if disk is None:
             left = "No disk selected"
         elif part is None:
-            pt = (disk.pttype or "RAW").upper()
+            pt = "MBR" if (disk.pttype or "").lower() == "dos" else (disk.pttype or "RAW").upper()
             model = f" · {disk.model}" if disk.model else ""
             lock = " · OS Disk (Read-Only)" if disk.is_system else ""
             left = f"/dev/{disk.name} · {pt} · {disk.size_human}{model}{lock}"

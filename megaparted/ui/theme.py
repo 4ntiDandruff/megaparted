@@ -80,21 +80,9 @@ QFrame#panelCard, QWidget#panelCard, QFrame#topToolbar {{
     border-radius: 12px;
     border: none;
 }}
-QFrame#ribbonGroup {{
-    background-color: {p["bg_subtle"]};
-    border-radius: 10px;
-    border: none;
-}}
-QFrame#statusBarFrame {{
-    background-color: {p["bg_panel"]};
-    border-radius: 8px;
-    border: none;
-}}
-QFrame#targetCard {{
-    background-color: {p["bg_subtle"]};
-    border-radius: 10px;
-    border: none;
-}}
+QFrame#ribbonGroup {{ background-color: {p["bg_subtle"]}; border-radius: 10px; border: none; }}
+QFrame#statusBarFrame {{ background-color: {p["bg_panel"]}; border-radius: 8px; border: none; }}
+QFrame#targetCard {{ background-color: {p["bg_subtle"]}; border-radius: 10px; border: none; }}
 QFrame#warnBanner {{ background-color: {p["danger_soft"]}; border-radius: 8px; border: none; }}
 QFrame#infoBanner {{ background-color: {p["accent_soft"]}; border-radius: 8px; border: none; }}
 QFrame#undoBanner {{ background-color: {p["warning_soft"]}; border-radius: 8px; border: none; }}
@@ -138,8 +126,7 @@ QToolButton#ribbonApplyBtn {{
 }}
 QToolButton#ribbonApplyBtn:hover {{ background-color: {p["accent_hover"]}; }}
 QToolButton#ribbonApplyBtn:disabled {{
-    background-color: {p["bg_disabled"]};
-    color: {p["text_disabled"]};
+    background-color: {p["bg_disabled"]}; color: {p["text_disabled"]};
 }}
 QPushButton {{
     background-color: {p["bg_subtle"]};
@@ -157,14 +144,12 @@ QPushButton:disabled {{ background-color: {p["bg_disabled"]}; color: {p["text_di
 QPushButton#primaryBtn {{ background-color: {p["accent"]}; color: #FFFFFF; }}
 QPushButton#primaryBtn:hover {{ background-color: {p["accent_hover"]}; }}
 QPushButton#primaryBtn:disabled {{
-    background-color: {p["bg_disabled"]};
-    color: {p["text_disabled"]};
+    background-color: {p["bg_disabled"]}; color: {p["text_disabled"]};
 }}
 QPushButton#dangerBtn {{ background-color: {p["danger"]}; color: #FFFFFF; }}
 QPushButton#dangerBtn:hover {{ background-color: {p["danger_hover"]}; }}
 QPushButton#dangerBtn:disabled {{
-    background-color: {p["bg_disabled"]};
-    color: {p["text_disabled"]};
+    background-color: {p["bg_disabled"]}; color: {p["text_disabled"]};
 }}
 QPushButton#sidebarOpBtn {{
     background-color: transparent;
@@ -199,7 +184,7 @@ QHeaderView::section {{
     padding: 9px 10px;
     border: none;
 }}
-QLineEdit, QComboBox, QSpinBox, QTextEdit {{
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QTextEdit {{
     background-color: {p["bg_subtle"]};
     color: {p["text_primary"]};
     border: none;
@@ -208,16 +193,21 @@ QLineEdit, QComboBox, QSpinBox, QTextEdit {{
     min-height: 24px;
     font-size: 13px;
 }}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ background-color: {p["bg_selected"]}; }}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
+    background-color: {p["bg_selected"]};
+}}
 QComboBox {{ padding-right: 28px; }}
-QSpinBox {{ padding-right: 26px; }}
+QSpinBox, QDoubleSpinBox {{ padding-right: 26px; }}
 QComboBox::drop-down {{ border: none; background: transparent; width: 28px; }}
 QComboBox::down-arrow {{ image: url({ic_down}); width: 12px; height: 12px; }}
-QSpinBox::up-button, QSpinBox::down-button {{
+QSpinBox::up-button, QSpinBox::down-button,
+QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
     border: none; background: transparent; width: 22px;
 }}
-QSpinBox::up-arrow {{ image: url({ic_up}); width: 10px; height: 10px; }}
-QSpinBox::down-arrow {{ image: url({ic_down}); width: 10px; height: 10px; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ image: url({ic_up}); width: 10px; height: 10px; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{
+    image: url({ic_down}); width: 10px; height: 10px;
+}}
 QComboBox QAbstractItemView {{
     background-color: {p["bg_panel"]};
     color: {p["text_primary"]};
@@ -271,6 +261,23 @@ QTabBar::tab {{
 }}
 QTabBar::tab:selected {{ background: {p["bg_selected"]}; color: {p["accent"]}; }}
 QTabBar::tab:hover {{ background: {p["bg_hover"]}; }}
+QFrame#unitToggle {{ background-color: {p["bg_subtle"]}; border-radius: 8px; border: none; }}
+QPushButton#unitSegBtn {{
+    background-color: transparent;
+    color: {p["text_secondary"]};
+    border: none;
+    border-radius: 6px;
+    padding: 4px 12px;
+    min-height: 24px;
+    min-width: 34px;
+    font-size: 12px;
+    font-weight: 700;
+}}
+QPushButton#unitSegBtn:hover {{ background-color: {p["bg_hover"]}; }}
+QPushButton#unitSegBtn[active="true"] {{
+    background-color: {p["bg_panel"]};
+    color: {p["accent"]};
+}}
 QToolTip {{
     background-color: #0F172A;
     color: #F8FAFC;

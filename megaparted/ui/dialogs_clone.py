@@ -14,7 +14,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from megaparted.core.models import DiskInfo, PartitionInfo
+from megaparted.core.models import DiskInfo, PartitionInfo, format_dec_id
 from megaparted.core.ops_clone import CloneProgress
 from megaparted.core.tool_caps import ToolCapabilities
 from megaparted.ui.dialogs_base import ThemedDialog
@@ -121,7 +121,8 @@ class CloneDiskDialog(ThemedDialog):
             self.combo_dst.setEnabled(True)
         else:
             self.lbl_status.setText(
-                f"{snap.mode} · {snap.percent:.1f}% · {snap.speed_mbs:.1f} MB/s · "
+                f"{snap.mode} · {format_dec_id(snap.percent, 1)}% · "
+                f"{format_dec_id(snap.speed_mbs, 1)} MB/s · "
                 f"Rescued: {snap.rescued_human} · Bad areas: {snap.bad_areas}"
             )
 
@@ -266,7 +267,8 @@ class ClonePartitionDialog(ThemedDialog):
             self.combo_dst.setEnabled(True)
         else:
             self.lbl_status.setText(
-                f"{snap.mode} · {snap.percent:.1f}% · {snap.speed_mbs:.1f} MB/s"
+                f"{snap.mode} · {format_dec_id(snap.percent, 1)}% · "
+                f"{format_dec_id(snap.speed_mbs, 1)} MB/s"
             )
 
     def _on_failed(self, err: str) -> None:

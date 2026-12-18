@@ -1,11 +1,15 @@
-"""Interactive two-partition Split divider bar with used-space floor and capacity ruler."""
+"""Interactive two-partition Split divider bar and SplitDialog with unified GB/MB toggle."""
 
 from __future__ import annotations
 
 from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPaintEvent
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QWidget
 
+from megaparted.core.models import PartitionInfo, ResizeBounds
+from megaparted.core.scanner import MIB
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
+from megaparted.ui.dialogs_ops import FORMAT_FS_CHOICES
 from megaparted.ui.resize_slider import (
     BAR_H,
     BAR_Y,
@@ -14,24 +18,37 @@ from megaparted.ui.resize_slider import (
     TOP_H,
     draw_grip,
     draw_ruler,
-    fmt_mb,
 )
 from megaparted.ui.theme import PALETTE, fs_stripe_color
+from megaparted.ui.unit_controls import (
+    SmartSizeSpinBox,
+    UnitToggle,
+    default_unit_for_mb,
+    format_mb_unit,
+    snap_drag_mb,
+)
 
 
 class DraggableSplitBar(QWidget):
-    """Two-partition interactive Split bar with a draggable center divider and scale ruler."""
+    """Two-partition interactive Split bar with draggable center divider and unit-aware ruler."""
 
     splitChanged = pyqtSignal(int)
 
-    def __init__(self, orig_fs: str | None, new_fs: str, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, orig_fs: str | None, new_fs: str, unit: str = "GB", parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
         self._orig_fs, self._new_fs = orig_fs, new_fs
+        self._unit = "GB" if unit == "GB" else "MB"
         self._total, self._keep, self._min_k, self._max_k, self._used = 100, 50, 20, 80, 0
         self._dragging = False
         self._hover = False
         self.setFixedHeight(104)
         self.setMouseTracking(True)
+
+    def set_unit(self, unit: str) -> None:
+        self._unit = "GB" if unit == "GB" else "MB"
+        self.update()
 
     def set_new_fs(self, new_fs: str) -> None:
         self._new_fs = new_fs
@@ -60,7 +77,8 @@ class DraggableSplitBar(QWidget):
             self.setCursor(Qt.CursorShape.SizeHorCursor if on_h else Qt.CursorShape.ArrowCursor)
             return
         w = max(1, self.width())
-        keep = max(self._min_k, min(self._max_k, round((x / w) * self._total)))
+        raw = (x / w) * self._total
+        keep = snap_drag_mb(raw, self._total, self._unit, self._min_k, self._max_k)
         if keep != self._keep:
             self._keep = keep
             self.update()
@@ -83,7 +101,7 @@ class DraggableSplitBar(QWidget):
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        w, sx = self.width(), self._split_x()
+        w, sx, u = self.width(), self._split_x(), self._unit
         new_mb = max(0, self._total - self._keep)
 
         f_sm = QFont(self.font())
@@ -94,13 +112,13 @@ class DraggableSplitBar(QWidget):
         p.drawText(
             QRect(0, 0, w // 2, TOP_H),
             Qt.AlignmentFlag.AlignLeft,
-            f"Original: {fmt_mb(self._keep)}",
+            f"Original: {format_mb_unit(self._keep, u)}",
         )
         p.setPen(QColor(PALETTE["accent"]))
         p.drawText(
             QRect(w // 2, 0, w - w // 2, TOP_H),
             Qt.AlignmentFlag.AlignRight,
-            f"New: {fmt_mb(new_mb)}",
+            f"New: {format_mb_unit(new_mb, u)}",
         )
 
         p.setPen(Qt.PenStyle.NoPen)
@@ -115,15 +133,112 @@ class DraggableSplitBar(QWidget):
             uw = min(sx - HANDLE_W // 2, max(4, int((self._used / self._total) * w)))
             p.fillRect(QRectF(0, BAR_Y + 5, uw, BAR_H - 5), QColor("#CFE2FC"))
             p.fillRect(QRectF(max(0, uw - 2), BAR_Y + 5, 2, BAR_H - 5), QColor(PALETTE["accent"]))
-        orig_col = fs_stripe_color(self._orig_fs, False, False)
-        new_col = fs_stripe_color(self._new_fs, False, False)
-        p.fillRect(QRectF(0, BAR_Y, sx, 5), QColor(orig_col))
+        p.fillRect(QRectF(0, BAR_Y, sx, 5), QColor(fs_stripe_color(self._orig_fs, False, False)))
 
         p.fillRect(QRectF(sx, BAR_Y, w - sx, BAR_H), QColor("#F3F7FD"))
+        new_col = fs_stripe_color(self._new_fs, False, False)
         p.fillRect(QRectF(sx, BAR_Y, w - sx, 5), QColor(new_col))
 
         draw_grip(p, sx - HANDLE_W / 2, BAR_Y, BAR_H, self._dragging or self._hover)
         p.restore()
-
-        draw_ruler(p, w, self._total)
+        draw_ruler(p, w, self._total, u)
         p.end()
+
+
+class SplitDialog(ThemedDialog):
+    """Split an existing partition into two adjacent partitions with unified GB/MB toggle."""
+
+    def __init__(
+        self, part: PartitionInfo, bounds: ResizeBounds, parent: QWidget | None = None
+    ) -> None:
+        super().__init__("Split Partition", width=550, parent=parent)
+        self._part_name = part.name
+        self._total_mb, self._min_keep = bounds.curr_mb, bounds.min_mb
+        self._max_keep = max(self._min_keep, self._total_mb - 20)
+        self._used_mb = (bounds.used_bytes // MIB) if bounds.used_bytes is not None else 0
+        self._syncing = False
+
+        u = default_unit_for_mb(self._total_mb)
+        self.unit_toggle = UnitToggle(u)
+        self._sub_lbl = self.add_header(f"Split /dev/{part.name}", " ", self.unit_toggle)
+        self.split_bar = DraggableSplitBar(part.fstype, "ext4", unit=u)
+        self.body.addWidget(self.split_bar)
+
+        cards = QHBoxLayout()
+        cards.setSpacing(10)
+        self.card_keep = MetricCard(f"Keep on /dev/{part.name}", "-")
+        self.card_new = MetricCard("New Partition", "-")
+        cards.addWidget(self.card_keep, 1)
+        cards.addWidget(self.card_new, 1)
+        self.body.addLayout(cards)
+
+        k_row = QHBoxLayout()
+        self._lbl_keep = QLabel("")
+        self.spin_keep = SmartSizeSpinBox(u)
+        self.spin_keep.set_mb_range(self._min_keep, self._max_keep)
+        self.spin_keep.set_mb_value((self._min_keep + self._max_keep) // 2)
+        k_row.addWidget(self._lbl_keep, 1)
+        k_row.addWidget(self.spin_keep)
+        self.body.addLayout(k_row)
+
+        self.body.addWidget(QLabel("New Partition File System"))
+        self.combo_fs = QComboBox()
+        for text, code in FORMAT_FS_CHOICES:
+            self.combo_fs.addItem(text, code)
+        self.body.addWidget(self.combo_fs)
+
+        self.body.addWidget(QLabel("New Partition Label (optional)"))
+        self.edit_label = QLineEdit()
+        self.edit_label.setPlaceholderText("e.g. DATA2")
+        self.body.addWidget(self.edit_label)
+
+        self.unit_toggle.unitChanged.connect(self._on_unit_changed)
+        self.combo_fs.currentIndexChanged.connect(
+            lambda: self.split_bar.set_new_fs(str(self.combo_fs.currentData() or "ext4"))
+        )
+        self.spin_keep.mbChanged.connect(self._on_spin_changed)
+        self.split_bar.splitChanged.connect(self._on_bar_changed)
+        self._sync_unit_texts(u)
+        self._update_summary()
+        self.add_footer("OK", "Cancel")
+
+    def _on_unit_changed(self, u: str) -> None:
+        self.split_bar.set_unit(u)
+        self.spin_keep.set_unit(u)
+        self._sync_unit_texts(u)
+        self._update_summary()
+
+    def _sync_unit_texts(self, u: str) -> None:
+        if self._sub_lbl is not None:
+            self._sub_lbl.setText(
+                f"Total: {format_mb_unit(self._total_mb, u)} · Drag the center handle to split."
+            )
+        self._lbl_keep.setText(f"Keep on /dev/{self._part_name} ({u}):")
+
+    def _on_spin_changed(self, _v: int) -> None:
+        if not self._syncing:
+            self._update_summary()
+
+    def _on_bar_changed(self, keep: int) -> None:
+        self._syncing = True
+        self.spin_keep.set_mb_value(keep)
+        self._syncing = False
+        self._update_summary()
+
+    def _update_summary(self) -> None:
+        u = self.unit_toggle.unit
+        keep = self.spin_keep.mb_value()
+        new_sz = max(0, self._total_mb - keep)
+        self.card_keep.set_value(format_mb_unit(keep, u))
+        self.card_new.set_value(format_mb_unit(new_sz, u))
+        self.split_bar.set_metrics(
+            self._total_mb, keep, self._min_keep, self._max_keep, self._used_mb
+        )
+
+    def values(self) -> tuple[int, str, str]:
+        """Return (keep_size_mb, new_fs, new_label)."""
+        return (
+            self.spin_keep.mb_value(),
+            str(self.combo_fs.currentData()),
+            self.edit_label.text().strip(),
+        )

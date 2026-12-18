@@ -22,6 +22,17 @@ OpType = Literal[
 OpStatus = Literal["ok", "failed", "cancelled"]
 
 
+def format_int_id(value: int) -> str:
+    """Format integer with dot thousands separator (e.g. 476940 -> '476.940')."""
+    return f"{int(value):,}".replace(",", ".")
+
+
+def format_dec_id(value: float, decimals: int = 1) -> str:
+    """Format decimal number in Indonesian style: dot thousands, comma decimal."""
+    raw = f"{value:,.{decimals}f}"
+    return raw.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
 def format_bytes(num_bytes: int) -> str:
     """Format a non-negative byte count into a human-readable binary unit string."""
     value = max(0, int(num_bytes))
@@ -33,8 +44,8 @@ def format_bytes(num_bytes: int) -> str:
     )
     for factor, suffix in units:
         if value >= factor:
-            return f"{value / factor:.1f} {suffix}"
-    return f"{value} B"
+            return f"{format_dec_id(value / factor, 1)} {suffix}"
+    return f"{format_int_id(value)} B"
 
 
 @dataclass

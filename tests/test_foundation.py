@@ -63,10 +63,10 @@ def test_disk_engine_error_structure() -> None:
 def test_format_bytes_and_models() -> None:
     assert format_bytes(0) == "0 B"
     assert format_bytes(512) == "512 B"
-    assert format_bytes(1024) == "1.0 KB"
-    assert format_bytes(10 * 1024 * 1024) == "10.0 MB"
-    assert format_bytes(2 * 1024**3) == "2.0 GB"
-    assert format_bytes(3 * 1024**4) == "3.0 TB"
+    assert format_bytes(1024) == "1,0 KB"
+    assert format_bytes(10 * 1024 * 1024) == "10,0 MB"
+    assert format_bytes(2 * 1024**3) == "2,0 GB"
+    assert format_bytes(3 * 1024**4) == "3,0 TB"
 
     part = PartitionInfo(
         name="sdb1",

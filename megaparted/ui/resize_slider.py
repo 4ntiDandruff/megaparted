@@ -1,4 +1,4 @@
-"""Interactive AOMEI Resize/Move/Create partition bar with capacity ruler and used-data block."""
+"""Interactive AOMEI Resize/Move/Create partition bar with unit-aware ruler and drag snap."""
 
 from __future__ import annotations
 
@@ -6,9 +6,8 @@ from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPaintEvent
 from PyQt6.QtWidgets import QWidget
 
-from megaparted.core.models import format_bytes
-from megaparted.core.scanner import MIB
 from megaparted.ui.theme import PALETTE, fs_stripe_color
+from megaparted.ui.unit_controls import format_mb_unit, format_ruler_unit, snap_drag_mb
 
 HANDLE_W = 14
 HIT_PAD = 12
@@ -16,11 +15,6 @@ TOP_H = 22
 BAR_H = 54
 BAR_Y = TOP_H + 2
 RULER_Y = BAR_Y + BAR_H + 4
-
-
-def fmt_mb(mb: int) -> str:
-    """Format MiB count into clean human-readable capacity string."""
-    return "0 MB" if mb <= 0 else format_bytes(mb * MIB)
 
 
 def draw_grip(p: QPainter, hx: float, y: float, h: float, active: bool) -> None:
@@ -33,8 +27,8 @@ def draw_grip(p: QPainter, hx: float, y: float, h: float, active: bool) -> None:
     p.drawRoundedRect(QRectF(hx + 8.0, cy - 8, 1.8, 16), 0.9, 0.9)
 
 
-def draw_ruler(p: QPainter, w: int, total_mb: int) -> None:
-    """Draw a 5-point proportional scale ruler (0%..100%) below the partition bar."""
+def draw_ruler(p: QPainter, w: int, total_mb: int, unit: str) -> None:
+    """Draw a 5-point proportional scale ruler (0%..100%) in the active display unit."""
     f = QFont(p.font())
     f.setPointSize(8)
     p.setFont(f)
@@ -42,26 +36,31 @@ def draw_ruler(p: QPainter, w: int, total_mb: int) -> None:
         frac = i / 4.0
         tx = int(frac * (w - 2)) + 1
         p.fillRect(QRect(tx, RULER_Y, 1, 5), QColor("#94A3B8"))
-        lbl = fmt_mb(round(total_mb * frac))
+        lbl = format_ruler_unit(round(total_mb * frac), unit)
         p.setPen(QColor(PALETTE["text_muted"]))
         if i == 0:
-            p.drawText(QRect(0, RULER_Y + 6, 90, 14), Qt.AlignmentFlag.AlignLeft, lbl)
+            p.drawText(QRect(0, RULER_Y + 6, 94, 14), Qt.AlignmentFlag.AlignLeft, lbl)
         elif i == 4:
-            p.drawText(QRect(w - 94, RULER_Y + 6, 94, 14), Qt.AlignmentFlag.AlignRight, lbl)
+            p.drawText(QRect(w - 104, RULER_Y + 6, 104, 14), Qt.AlignmentFlag.AlignRight, lbl)
         else:
-            p.drawText(QRect(tx - 45, RULER_Y + 6, 90, 14), Qt.AlignmentFlag.AlignCenter, lbl)
+            p.drawText(QRect(tx - 52, RULER_Y + 6, 104, 14), Qt.AlignmentFlag.AlignCenter, lbl)
 
 
 class DraggableResizeBar(QWidget):
-    """Graphical Resize/Move/Create bar with live readouts, used-space block, and ruler."""
+    """Graphical Resize/Move/Create bar synced to active GB/MB unit with smooth GB snapping."""
 
     rangeChanged = pyqtSignal(int, int)
 
     def __init__(
-        self, fstype: str | None, allow_move: bool = True, parent: QWidget | None = None
+        self,
+        fstype: str | None,
+        allow_move: bool = True,
+        unit: str = "GB",
+        parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._fstype, self._allow_move = fstype, allow_move
+        self._unit = "GB" if unit == "GB" else "MB"
         self._total, self._before, self._size, self._min_size, self._used = 100, 0, 100, 1, 0
         self._mode: str | None = None
         self._hover_zone: str | None = None
@@ -70,6 +69,10 @@ class DraggableResizeBar(QWidget):
         self.setFixedHeight(104)
         self.setMouseTracking(True)
 
+    def set_unit(self, unit: str) -> None:
+        self._unit = "GB" if unit == "GB" else "MB"
+        self.update()
+
     def set_fstype(self, fstype: str) -> None:
         self._fstype = fstype
         self.update()
@@ -77,7 +80,7 @@ class DraggableResizeBar(QWidget):
     def set_metrics(
         self, total: int, before: int, size: int, min_size: int = 1, used: int = 0
     ) -> None:
-        """Update displayed MB geometry from dialog controls."""
+        """Update displayed MiB geometry from dialog controls."""
         self._total = max(1, total)
         self._min_size = max(1, min(min_size, self._total))
         self._size = max(self._min_size, min(size, self._total))
@@ -122,15 +125,25 @@ class DraggableResizeBar(QWidget):
             return
 
         w = max(1, self.width())
-        delta_mb = round(((x - self._drag_origin_x) / w) * self._total)
+        delta = ((x - self._drag_origin_x) / w) * self._total
         before, size = self._orig_before, self._orig_size
         if self._mode == "move":
-            before = max(0, min(self._total - size, self._orig_before + delta_mb))
+            before = snap_drag_mb(
+                self._orig_before + delta, self._total, self._unit, 0, self._total - size
+            )
         elif self._mode == "right":
-            size = max(self._min_size, min(self._total - before, self._orig_size + delta_mb))
+            size = snap_drag_mb(
+                self._orig_size + delta,
+                self._total,
+                self._unit,
+                self._min_size,
+                self._total - before,
+            )
         elif self._mode == "left":
             end = self._orig_before + self._orig_size
-            before = max(0, min(end - self._min_size, self._orig_before + delta_mb))
+            before = snap_drag_mb(
+                self._orig_before + delta, self._total, self._unit, 0, end - self._min_size
+            )
             size = end - before
 
         if before != self._before or size != self._size:
@@ -164,7 +177,7 @@ class DraggableResizeBar(QWidget):
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        w = self.width()
+        w, u = self.width(), self._unit
         after = max(0, self._total - self._before - self._size)
 
         f_sm = QFont(self.font())
@@ -176,27 +189,28 @@ class DraggableResizeBar(QWidget):
             p.drawText(
                 QRect(0, 0, w // 3, TOP_H),
                 Qt.AlignmentFlag.AlignLeft,
-                f"Before: {fmt_mb(self._before)}",
+                f"Before: {format_mb_unit(self._before, u)}",
             )
             p.setPen(QColor(PALETTE["text_primary"]))
-            free_mb = max(0, self._size - self._used)
-            mid = f"Size: {fmt_mb(self._size)}"
-            if self._used:
-                mid += f" (Free {fmt_mb(free_mb)})"
-            p.drawText(QRect(0, 0, w, TOP_H), Qt.AlignmentFlag.AlignCenter, mid)
+            p.drawText(
+                QRect(0, 0, w, TOP_H),
+                Qt.AlignmentFlag.AlignCenter,
+                f"Size: {format_mb_unit(self._size, u)}",
+            )
         else:
             p.setPen(QColor(PALETTE["text_primary"]))
             p.drawText(
                 QRect(0, 0, w // 2, TOP_H),
                 Qt.AlignmentFlag.AlignLeft,
-                f"New Partition: {fmt_mb(self._size)}",
+                f"New Partition: {format_mb_unit(self._size, u)}",
             )
 
         p.setPen(QColor(PALETTE["warning"] if after > 0 else PALETTE["text_muted"]))
+        after_lbl = "Unallocated" if not self._allow_move else "After"
         p.drawText(
             QRect(w - w // 2, 0, w // 2, TOP_H),
             Qt.AlignmentFlag.AlignRight,
-            f"Unallocated: {fmt_mb(after)}" if not self._allow_move else f"After: {fmt_mb(after)}",
+            f"{after_lbl}: {format_mb_unit(after, u)}",
         )
 
         p.setPen(Qt.PenStyle.NoPen)
@@ -236,7 +250,7 @@ class DraggableResizeBar(QWidget):
         draw_grip(p, px + pw - HANDLE_W, BAR_Y + 7, BAR_H - 9, r_act)
         p.restore()
 
-        if inner_w >= 68:
+        if inner_w >= 76:
             p.setPen(QColor(PALETTE["text_primary"]))
             f_b = QFont(self.font())
             f_b.setPointSize(9)
@@ -245,8 +259,8 @@ class DraggableResizeBar(QWidget):
             p.drawText(
                 QRect(px + left_pad, BAR_Y + 7, inner_w, BAR_H - 9),
                 Qt.AlignmentFlag.AlignCenter,
-                fmt_mb(self._size),
+                format_mb_unit(self._size, u),
             )
 
-        draw_ruler(p, w, self._total)
+        draw_ruler(p, w, self._total, u)
         p.end()

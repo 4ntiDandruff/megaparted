@@ -227,25 +227,41 @@ def test_ui_polish_draggable_resize_status_bar_and_smart_cards() -> None:
     )
     dlg = ResizeMoveDialog(usb_p1, bounds)
     # Simulate interactive bar drag emitting (before_mb=150, size_mb=400)
+    from megaparted.ui.unit_controls import snap_drag_mb
+
+    # Zone < 1024 MB defaults automatically to MB mode
+    assert dlg.unit_toggle.unit == "MB"
     dlg._preview.rangeChanged.emit(150, 400)
-    assert dlg.spin_before.value() == 150
-    assert dlg.spin_size.value() == 400
-    assert dlg.spin_after.value() == dlg._total_zone_mb - 550
-    dlg.spin_size.setRange(100, 3_000_000)
-    dlg.spin_size.setValue(476940)
-    assert dlg.spin_size.text() == "476.940 MB"
+    assert dlg.spin_before.mb_value() == 150
+    assert dlg.spin_size.mb_value() == 400
+    assert dlg.spin_after.mb_value() == dlg._total_zone_mb - 550
+    # Switch to GB mode (binary 1024) and verify dot-thousands + comma-decimal + zero MiB drift
+    dlg.spin_size.set_mb_range(100, 3_000_000)
+    dlg.spin_size.set_mb_value(1_536_000)
+    assert dlg.spin_size.text() == "1.536.000 MB"
+    dlg.unit_toggle.set_unit("GB")
+    assert dlg.spin_size.text() == "1.500,00 GB"
+    assert dlg.spin_size.mb_value() == 1_536_000
+    dlg.unit_toggle.set_unit("MB")
+    assert dlg.spin_size.mb_value() == 1_536_000
     dlg.close()
+
+    # Verify GB drag snapping (0.5 GB step <500 GB, 1 GB step >=500 GB, exact endpoints)
+    assert snap_drag_mb(1024 * 10 + 180, 1024 * 100, "GB", 0, 1024 * 100) == 1024 * 10
+    assert snap_drag_mb(1024 * 10 + 400, 1024 * 100, "GB", 0, 1024 * 100) == 1024 * 10 + 512
+    assert snap_drag_mb(1024 * 10 + 700, 1024 * 600, "GB", 0, 1024 * 600) == 1024 * 11
+    assert snap_drag_mb(1234, 1024 * 100, "MB", 0, 1024 * 100) == 1234
 
     from megaparted.ui.dialogs_size import CreateDialog, SplitDialog
     cdlg = CreateDialog(disks[1].layout[1])
     cdlg.preview.rangeChanged.emit(0, 250)
-    assert cdlg.spin_mb.value() == 250
+    assert cdlg.spin_mb.mb_value() == 250
     cdlg.close()
 
     sp_dlg = SplitDialog(usb_p1, bounds)
     sp_dlg.split_bar.splitChanged.emit(320)
-    assert sp_dlg.spin_keep.value() == 320
-    assert "320 MB" in sp_dlg.card_keep.lbl_val.text()
+    assert sp_dlg.spin_keep.mb_value() == 320
+    assert sp_dlg.card_keep.lbl_val.text() == "320 MB"
     sp_dlg.close()
 
     # Verify BottomStatusBar & Sidebar Target Card / Inline Queue Footer

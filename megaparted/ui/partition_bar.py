@@ -6,7 +6,7 @@ from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPaintEvent
 from PyQt6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
-from megaparted.core.models import DiskInfo, PartitionInfo, format_bytes
+from megaparted.core.models import DiskInfo, PartitionInfo, format_bytes, format_dec_id
 from megaparted.ui.theme import PALETTE, fs_stripe_color
 
 
@@ -97,13 +97,13 @@ class AomeiPartitionBar(QWidget):
         if seg.is_unallocated:
             return (
                 f"Unallocated Space on /dev/{self._disk.name}\n"
-                f"Size: {seg.size_human} ({share_pct:.1f}% of disk)"
+                f"Size: {seg.size_human} ({format_dec_id(share_pct, 1)}% of disk)"
             )
         fs = (seg.fstype or "RAW").upper()
         title = f"/dev/{seg.name}" + (f" ({seg.label})" if seg.label else "")
         lines = [
             title,
-            f"File System: {fs} · Capacity: {seg.size_human} ({share_pct:.1f}% of disk)",
+            f"FS: {fs} · Capacity: {seg.size_human} ({format_dec_id(share_pct, 1)}% of disk)",
         ]
         if seg.fs_used is not None and seg.size > 0:
             pct = min(100, int((seg.fs_used / seg.size) * 100))

@@ -15,13 +15,13 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, format_bytes
+from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, format_bytes, format_int_id
 from megaparted.ui.theme import PALETTE
 
 
 def fmt_int(value: int) -> str:
     """Format integer with dot thousands separator (e.g. 476940 -> '476.940')."""
-    return f"{int(value):,}".replace(",", ".")
+    return format_int_id(value)
 
 
 def make_mb_spinbox(lo: int = 0, hi: int = 0, val: int = 0) -> QSpinBox:
@@ -57,16 +57,29 @@ class ThemedDialog(QDialog):
         self.body.setSpacing(12)
         self._outer.addWidget(self._card)
 
-    def add_header(self, heading: str, subtitle: str = "") -> None:
-        """Add consistent bold title and optional secondary subtitle."""
+    def add_header(
+        self, heading: str, subtitle: str = "", right_widget: QWidget | None = None
+    ) -> QLabel | None:
+        """Add consistent bold title, optional right control, and secondary subtitle."""
         h = QLabel(heading)
         h.setStyleSheet("font-size: 16px; font-weight: 700;")
-        self.body.addWidget(h)
+        if right_widget is not None:
+            top = QHBoxLayout()
+            top.setContentsMargins(0, 0, 0, 0)
+            top.setSpacing(10)
+            top.addWidget(h, 1)
+            top.addWidget(right_widget)
+            self.body.addLayout(top)
+        else:
+            self.body.addWidget(h)
+        self.lbl_subtitle: QLabel | None = None
         if subtitle:
             s = QLabel(subtitle)
             s.setObjectName("mutedLabel")
             s.setWordWrap(True)
             self.body.addWidget(s)
+            self.lbl_subtitle = s
+        return self.lbl_subtitle
 
     def add_footer(
         self, ok_text: str = "OK", cancel_text: str = "Cancel", danger: bool = False
