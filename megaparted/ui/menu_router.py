@@ -145,4 +145,83 @@ def handle_multi_op_dialog(win: MainWindow, action_key: str) -> bool:
             except DiskEngineError as exc:
                 win.banners.show_notice(str(exc), True)
         return True
+    if action_key == "rebuild_mbr":
+        from megaparted.ui.dialogs_advanced import RebuildMbrDialog
+        RebuildMbrDialog(disk, win).exec()
+        return True
+    if part is not None and not part.is_unallocated:
+        return _handle_advanced_part_action(win, action_key, disk, part)
+    return False
+
+
+def _handle_advanced_part_action(win: MainWindow, key: str, disk, part) -> bool:
+    from PyQt6.QtWidgets import QDialog
+
+    from megaparted.core.errors import DiskEngineError
+    from megaparted.core.ops_advanced_extra import (
+        change_part_serial_uuid,
+        change_part_type_id,
+        defrag_partition,
+        mount_or_unmount_part,
+        set_part_active,
+        set_part_hidden,
+    )
+    from megaparted.ui.dialogs_advanced import (
+        AlignCheckDialog,
+        MountpointDialog,
+        SerialUuidDialog,
+        TypeIdDialog,
+    )
+
+    try:
+        if key == "align_check":
+            AlignCheckDialog(part, win).exec()
+            return True
+        if key == "change_type_id":
+            d = TypeIdDialog(disk, part, win)
+            if d.exec() == QDialog.DialogCode.Accepted:
+                msg = change_part_type_id(disk.name, part.name, d.type_code(), disk.pttype or "gpt")
+                win.banners.show_notice(msg)
+                win.start_scan()
+            return True
+        if key == "change_serial":
+            d_s = SerialUuidDialog(part, win)
+            if d_s.exec() == QDialog.DialogCode.Accepted:
+                msg = change_part_serial_uuid(part.name, part.fstype or "", d_s.new_id())
+                win.banners.show_notice(msg)
+                win.start_scan()
+            return True
+        if key == "change_mount":
+            d_m = MountpointDialog(part, win)
+            if d_m.exec() == QDialog.DialogCode.Accepted:
+                msg = mount_or_unmount_part(part.name, d_m.result_mountpoint())
+                win.banners.show_notice(msg)
+                win.start_scan()
+            return True
+        if key == "set_active":
+            win.banners.show_notice(set_part_active(disk.name, part.name))
+            win.start_scan()
+            return True
+        if key == "toggle_hidden":
+            is_h = "hidden" in [f.lower() for f in part.flags]
+            win.banners.show_notice(set_part_hidden(disk.name, part.name, not is_h))
+            win.start_scan()
+            return True
+        if key == "defrag":
+            mp = part.mountpoints[0] if part.mountpoints else ""
+            win.banners.show_notice(defrag_partition(part.name, part.fstype or "", mp))
+            return True
+        if key == "convert_fs":
+            win.banners.show_notice(
+                "Linux has no safe in-place NTFS<->FAT32 converter; back up and Format Partition."
+            )
+            return True
+        if key == "convert_primary_logical":
+            win.banners.show_notice(
+                "Primary/Logical applies to legacy MBR slots; convert to GPT for up to 128 primary."
+            )
+            return True
+    except DiskEngineError as exc:
+        win.banners.show_notice(str(exc), True)
+        return True
     return False
