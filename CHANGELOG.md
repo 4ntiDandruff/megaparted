@@ -3,6 +3,15 @@
 Semua perubahan penting pada proyek ini dicatat dalam berkas ini.
 Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mematuhi [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-18
+
+### Added
+- Deteksi kapabilitas CLI dinamis (`megaparted/core/tool_caps.py`) untuk `ddrescue`, `partclone.*`, `testdisk`, `efibootmgr`, `chntpw`, dan `dislocker` lintas `$PATH` + `/usr/sbin` agar fitur degradasi halus jika biner opsional tidak terpasang.
+- Mesin kloning `Clone Disk` (`ddrescue`, auto-fix backup GPT `sgdisk -e`, OS disk diizinkan sebagai Source dan terkunci dari Target) dan `Clone Partition` (`partclone` Smart used-blocks + `ddrescue` Rescue, target partisi/Unallocated gap, regenerasi UUID) lengkap dengan dialog progres & `Cancel` aman (`clone_stream.py`, `ops_clone.py`, `dialogs_clone.py`).
+- Wizard `Partition Recovery` berbasis `testdisk` quick search non-interaktif (`ops_recovery.py`, `dialogs_recovery.py`) untuk memindai dan memulihkan entri partisi terhapus tanpa memformat data.
+- Toolbox 3 tab `Windows Servicing Tools` (`ops_uefi.py`, `ops_windows.py`, `tab_uefi.py`, `dialogs_windows.py`): `UEFI Boot Manager` (`efibootmgr`), `Windows Password Reset` (`chntpw` dengan backup atomik wajib `SAM.bak_YYYYMMDD_HHMMSS` + `SYSTEM.bak_*`), dan `BitLocker Unlock` (`dislocker` dengan tombol `Lock & Unmount` 2 lapis).
+- ADR `0008`, worker `v04_worker.py`, tombol toolbar `Clone`/`Recover`/`Win Tools`, serta suite uji loopback E2E `tests/test_loopback_v04_e2e.py` (total 102 tes otomatis).
+
 ## [0.3.0] - 2026-12-18
 
 ### Added
