@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# MegaParted Native Desktop Launcher (100% PyQt6 Native Linux App)
-# Zero Browser, Zero Webview, Zero HTTP Server
+# MegaParted Native Desktop Launcher (PyQt6 Fusion - Wayland/X11)
+set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# Siapkan environment Wayland / X11
-if [ -z "$WAYLAND_DISPLAY" ] && [ -S "/run/user/$(id -u)/wayland-0" ]; then
+if [ -z "${XDG_RUNTIME_DIR:-}" ]; then
+    export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+fi
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -S "/run/user/$(id -u)/wayland-0" ]; then
     export WAYLAND_DISPLAY="wayland-0"
 fi
-if [ -z "$DISPLAY" ]; then
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
     export DISPLAY=":0"
 fi
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
-export QT_QPA_PLATFORM="wayland;xcb"
+if [ -z "${QT_QPA_PLATFORM:-}" ]; then
+    export QT_QPA_PLATFORM="wayland;xcb"
+fi
 
 cd "$DIR"
-exec python3 main_qt.py "$@"
+exec python3 -m megaparted "$@"

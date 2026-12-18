@@ -1,27 +1,24 @@
-"""Single Drive Focus main window coordinator for MegaParted v0.2.0."""
+"""Single Drive Focus main window coordinator with async QThread workers & Undo queue."""
 
 from __future__ import annotations
+
+from collections.abc import Callable
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
-    QPushButton,
     QSplitter,
     QVBoxLayout,
     QWidget,
 )
 
 from megaparted import __version__
-from megaparted.core.errors import ERR_PRIVILEGE_REQUIRED, DiskEngineError
-from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
+from megaparted.core.errors import DiskEngineError
+from megaparted.core.models import DiskInfo, OpResult, PartitionInfo, QueuedOp
 from megaparted.core.queue_validator import validate_enqueue
-from megaparted.ui.drive_delegate import DriveItemDelegate
-from megaparted.ui.icons import render_svg_icon
 from megaparted.ui.op_prompts import (
     build_delete_op,
     prompt_create_op,
@@ -30,14 +27,21 @@ from megaparted.ui.op_prompts import (
     prompt_resize_op,
     prompt_wipe_init_op,
 )
+from megaparted.ui.progress_dialog import ConfirmApplyDialog, ProgressDialog
+from megaparted.ui.sidebar_panel import SidebarPanel
 from megaparted.ui.theme import COLORS, build_app_qss
 from megaparted.ui.workspace_card import DriveWorkspacePanel
+from megaparted.workers.task_worker import QueueWorker, ScanWorker, execute_queued_op
 
 
 class MainWindow(QMainWindow):
-    """Primary desktop window coordinating sidebar drives, workspace panel, and queue ops."""
+    """Primary desktop window coordinating sidebar drives, workspace panel, queue, and workers."""
 
-    def __init__(self, auto_scan: bool = True) -> None:
+    def __init__(
+        self,
+        auto_scan: bool = True,
+        op_executor: Callable[[QueuedOp], str] = execute_queued_op,
+    ) -> None:
         super().__init__()
         self.setWindowTitle(f"MegaParted v{__version__} - Partition Assistant")
         self.resize(1160, 740)
@@ -48,6 +52,10 @@ class MainWindow(QMainWindow):
         self.selected_part: PartitionInfo | None = None
         self.pending_ops: list[QueuedOp] = []
         self._busy = False
+        self._op_executor = op_executor
+        self._scan_worker: ScanWorker | None = None
+        self._queue_worker: QueueWorker | None = None
+        self._progress_dlg: ProgressDialog | None = None
 
         self.setStyleSheet(build_app_qss())
         self._init_layout()
@@ -75,52 +83,25 @@ class MainWindow(QMainWindow):
         splitter.setChildrenCollapsible(False)
         outer.addWidget(splitter, 1)
 
-        sidebar = QWidget(splitter)
-        sidebar.setMinimumWidth(290)
-        sidebar.setMaximumWidth(360)
-        sb = QVBoxLayout(sidebar)
-        sb.setContentsMargins(0, 0, 8, 0)
-        sb.setSpacing(12)
-
-        brand = QHBoxLayout()
-        lbl_app = QLabel("MegaParted", sidebar)
-        lbl_app.setStyleSheet(f"font-size: 18px; font-weight: 700; color: {COLORS['ink']};")
-        self.btn_refresh = QPushButton(sidebar)
-        self.btn_refresh.setObjectName("iconBtn")
-        self.btn_refresh.setIcon(render_svg_icon("refresh", COLORS["ink"], 18))
-        self.btn_refresh.setToolTip("Pindai ulang daftar drive fisik")
-        self.btn_refresh.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_refresh.clicked.connect(self.request_scan)
-        brand.addWidget(lbl_app)
-        brand.addStretch()
-        brand.addWidget(self.btn_refresh)
-        sb.addLayout(brand)
-
-        lbl_drv = QLabel("STORAGE FISIK", sidebar)
-        lbl_drv.setStyleSheet(
-            f"font-size: 12px; font-weight: 700; color: {COLORS['muted_lo']}; letter-spacing: 1px;"
-        )
-        sb.addWidget(lbl_drv)
-
-        self.drive_list = QListWidget(sidebar)
-        self.drive_list.setObjectName("driveList")
-        self.drive_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.drive_list.setItemDelegate(DriveItemDelegate(self.drive_list))
-        self.drive_list.itemClicked.connect(self._on_drive_item_clicked)
-        sb.addWidget(self.drive_list, 1)
-
-        self.queue_slot = QVBoxLayout()
-        self.queue_slot.setContentsMargins(0, 0, 0, 0)
-        sb.addLayout(self.queue_slot)
-        splitter.addWidget(sidebar)
+        self.sidebar = SidebarPanel(splitter)
+        self.drive_list = self.sidebar.drive_list
+        self.btn_refresh = self.sidebar.btn_refresh
+        self.queue_panel = self.sidebar.queue_panel
+        self.sidebar.refreshRequested.connect(self.request_scan)
+        self.sidebar.diskClicked.connect(self.select_disk)
+        self.queue_panel.removeRequested.connect(self.remove_op_by_id)
+        self.queue_panel.clearRequested.connect(self.clear_queue)
+        self.queue_panel.undoRequested.connect(self.restore_undo_snapshot)
+        self.queue_panel.applyRequested.connect(self.on_apply_requested)
+        splitter.addWidget(self.sidebar)
 
         self.workspace = DriveWorkspacePanel(splitter)
         self.workspace.partitionSelected.connect(self._on_partition_selected)
-        self.workspace.formatRequested.connect(self.on_format_clicked)
-        self.workspace.createRequested.connect(self.on_create_clicked)
-        self.workspace.resizeRequested.connect(self.on_resize_clicked)
-        self.workspace.labelRequested.connect(self.on_label_clicked)
-        self.workspace.deleteRequested.connect(self.on_delete_clicked)
+        self.workspace.formatRequested.connect(lambda: self._trigger_part_action("format"))
+        self.workspace.createRequested.connect(lambda: self._trigger_part_action("create"))
+        self.workspace.resizeRequested.connect(lambda: self._trigger_part_action("resize"))
+        self.workspace.labelRequested.connect(lambda: self._trigger_part_action("label"))
+        self.workspace.deleteRequested.connect(lambda: self._trigger_part_action("delete"))
         self.workspace.wipeRequested.connect(self.on_wipe_disk_clicked)
         splitter.addWidget(self.workspace)
         splitter.setSizes([310, 820])
@@ -142,36 +123,34 @@ class MainWindow(QMainWindow):
 
     def set_busy(self, busy: bool) -> None:
         self._busy = busy
-        self.btn_refresh.setEnabled(not busy)
-        self.drive_list.setEnabled(not busy)
+        self.sidebar.set_busy(busy)
         self.workspace.set_busy(busy)
 
     def request_scan(self) -> None:
-        """Scan physical disks (upgraded to async ScanWorker in Fase 4)."""
-        from megaparted.core.safety import check_sudo_ready
-        from megaparted.core.scanner import scan_all_disks
+        """Start a non-blocking ScanWorker unless one is already running."""
+        if self._scan_worker is not None and self._scan_worker.isRunning():
+            return
+        self.btn_refresh.setEnabled(False)
+        worker = ScanWorker(parent=self)
+        worker.scanFinished.connect(self._on_scan_finished)
+        worker.scanFailed.connect(self._on_scan_failed)
+        self._scan_worker = worker
+        worker.start()
 
-        try:
-            check_sudo_ready()
-            self.show_banner("")
-        except DiskEngineError as exc:
-            if exc.code == ERR_PRIVILEGE_REQUIRED:
-                self.show_banner(exc.message, is_error=True)
-        try:
-            self.apply_scanned_disks(scan_all_disks())
-        except DiskEngineError as exc:
-            self.show_banner(exc.message, is_error=True)
+    def _on_scan_finished(self, disks: list[DiskInfo], privilege_msg: str) -> None:
+        self.btn_refresh.setEnabled(not self._busy)
+        self.show_banner(privilege_msg, is_error=bool(privilege_msg))
+        self.apply_scanned_disks(disks)
+
+    def _on_scan_failed(self, err_msg: str) -> None:
+        self.btn_refresh.setEnabled(not self._busy)
+        self.show_banner(err_msg, is_error=True)
 
     def apply_scanned_disks(self, disks: list[DiskInfo]) -> None:
-        """Populate sidebar and preserve current disk/partition selection across refreshes."""
         prev_disk = self.selected_disk.name if self.selected_disk else None
         prev_part = self.selected_part.name if self.selected_part else None
         self.disks = list(disks)
-
-        self.drive_list.clear()
-        for d in self.disks:
-            item = QListWidgetItem(self.drive_list)
-            item.setData(Qt.ItemDataRole.UserRole, d)
+        self.sidebar.set_disks(self.disks)
 
         if not self.disks:
             self.selected_disk = None
@@ -184,29 +163,19 @@ class MainWindow(QMainWindow):
             target = next((d for d in self.disks if d.is_usb and not d.is_system), self.disks[0])
         self.select_disk_by_name(target.name, prefer_part=prev_part)
 
-    def _on_drive_item_clicked(self, item: QListWidgetItem) -> None:
-        disk: DiskInfo | None = item.data(Qt.ItemDataRole.UserRole)
-        if disk is not None:
-            self.select_disk(disk)
-
     def _on_partition_selected(self, part: PartitionInfo) -> None:
         self.selected_part = part
 
     def select_disk_by_name(self, name: str, prefer_part: str | None = None) -> None:
-        for idx in range(self.drive_list.count()):
-            item = self.drive_list.item(idx)
-            d: DiskInfo | None = item.data(Qt.ItemDataRole.UserRole)
-            if d and d.name == name:
-                self.drive_list.setCurrentItem(item)
-                self.select_disk(d, prefer_part=prefer_part)
-                return
+        disk = self.sidebar.select_disk_by_name(name)
+        if disk is not None:
+            self.select_disk(disk, prefer_part=prefer_part)
 
     def select_disk(self, disk: DiskInfo, prefer_part: str | None = None) -> None:
         self.selected_disk = disk
         self.selected_part = self.workspace.show_disk(disk, prefer_part=prefer_part)
 
     def enqueue_op(self, op: QueuedOp) -> bool:
-        """Validate conflict matrix and append operation to pending_ops."""
         try:
             validate_enqueue(self.pending_ops, op)
         except DiskEngineError as exc:
@@ -214,42 +183,88 @@ class MainWindow(QMainWindow):
             return False
         self.pending_ops.append(op)
         self.show_banner("")
-        self.on_queue_changed()
+        self.queue_panel.set_ops(self.pending_ops)
         return True
 
-    def on_queue_changed(self) -> None:
-        """Hook notified when pending_ops changes (bound to QueuePanel in Fase 4)."""
+    def remove_op_by_id(self, op_id: str) -> None:
+        if self._busy:
+            return
+        for idx, op in enumerate(self.pending_ops):
+            if op.op_id == op_id:
+                removed = self.pending_ops.pop(idx)
+                self.queue_panel.set_ops(self.pending_ops)
+                self.queue_panel.show_undo_snapshot([(idx, removed)])
+                return
 
-    def on_format_clicked(self) -> None:
-        if self.selected_disk and self.selected_part and not self.selected_part.is_unallocated:
-            op = prompt_format_op(self.selected_disk, self.selected_part, self)
-            if op:
-                self.enqueue_op(op)
+    def clear_queue(self) -> None:
+        if self._busy or not self.pending_ops:
+            return
+        snapshot = list(enumerate(self.pending_ops))
+        self.pending_ops.clear()
+        self.queue_panel.set_ops(self.pending_ops)
+        self.queue_panel.show_undo_snapshot(snapshot)
 
-    def on_create_clicked(self) -> None:
-        if self.selected_disk and self.selected_part and self.selected_part.is_unallocated:
-            op = prompt_create_op(self.selected_disk, self.selected_part, self)
-            if op:
-                self.enqueue_op(op)
+    def restore_undo_snapshot(self, snapshot: list[tuple[int, QueuedOp]]) -> None:
+        if self._busy:
+            return
+        for idx, op in sorted(snapshot, key=lambda pair: pair[0]):
+            self.pending_ops.insert(min(idx, len(self.pending_ops)), op)
+        self.queue_panel.set_ops(self.pending_ops)
 
-    def on_resize_clicked(self) -> None:
-        if self.selected_disk and self.selected_part and not self.selected_part.is_unallocated:
-            op = prompt_resize_op(self.selected_disk, self.selected_part, self)
-            if op:
-                self.enqueue_op(op)
+    def on_apply_requested(self) -> None:
+        if self._busy or not self.pending_ops:
+            return
+        self.queue_panel.dismiss_undo()
+        if ConfirmApplyDialog(self.pending_ops, self).exec():
+            self.start_queue_execution()
 
-    def on_label_clicked(self) -> None:
-        if self.selected_disk and self.selected_part and not self.selected_part.is_unallocated:
-            op = prompt_label_op(self.selected_disk, self.selected_part, self)
-            if op:
-                self.enqueue_op(op)
+    def start_queue_execution(self, show_modal: bool = True) -> None:
+        ops = list(self.pending_ops)
+        self.set_busy(True)
+        dlg = ProgressDialog(len(ops), self)
+        self._progress_dlg = dlg
+        worker = QueueWorker(ops, executor=self._op_executor, parent=self)
+        worker.stepStarted.connect(dlg.on_step_started)
+        worker.logLine.connect(dlg.on_log_line)
+        worker.stepFinished.connect(dlg.on_step_finished)
+        worker.queueFinished.connect(dlg.on_queue_finished)
+        worker.queueFinished.connect(self._on_queue_finished)
+        self._queue_worker = worker
+        worker.start()
+        if show_modal:
+            dlg.exec()
 
-    def on_delete_clicked(self) -> None:
-        if self.selected_disk and self.selected_part and not self.selected_part.is_unallocated:
-            self.enqueue_op(build_delete_op(self.selected_disk, self.selected_part))
+    def _on_queue_finished(self, results: list[OpResult]) -> None:
+        self.pending_ops.clear()
+        self.queue_panel.set_ops(self.pending_ops)
+        self.set_busy(False)
+        failed = next((r for r in results if r.status == "failed"), None)
+        if failed is not None:
+            self.show_banner(f"Eksekusi berhenti [{failed.error_code}]: {failed.message}", True)
+        else:
+            self.show_banner("")
+        self.request_scan()
+
+    def _trigger_part_action(self, action: str) -> None:
+        disk, part = self.selected_disk, self.selected_part
+        if not disk or not part:
+            return
+        op: QueuedOp | None = None
+        if action == "create" and part.is_unallocated:
+            op = prompt_create_op(disk, part, self)
+        elif not part.is_unallocated:
+            if action == "format":
+                op = prompt_format_op(disk, part, self)
+            elif action == "resize":
+                op = prompt_resize_op(disk, part, self)
+            elif action == "label":
+                op = prompt_label_op(disk, part, self)
+            elif action == "delete":
+                op = build_delete_op(disk, part)
+        if op is not None:
+            self.enqueue_op(op)
 
     def on_wipe_disk_clicked(self) -> None:
         if self.selected_disk and not self.selected_disk.is_system:
-            op = prompt_wipe_init_op(self.selected_disk, self)
-            if op:
+            if op := prompt_wipe_init_op(self.selected_disk, self):
                 self.enqueue_op(op)
