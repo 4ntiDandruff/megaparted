@@ -37,7 +37,7 @@ Pengelola partisi disk desktop native Linux berbasis PyQt6 untuk meja servis per
 
 ```text
 megaparted/
-|-- blueprint.md              # Kontrak arsitektur v0.2.0
+|-- docs/                     # Dokumentasi kerja (BRIEF, ADR, RUNBOOK)
 |-- pyproject.toml            # Konfigurasi ruff & pytest
 |-- launch.sh                 # Peluncur desktop Wayland/X11
 |-- scripts/check.sh          # Gate lint, compile, <300L, R3 UI, OPSEC & pytest
@@ -63,6 +63,12 @@ python3 -c "from megaparted.core.scanner import scan_all_disks; print('Disks:', 
 xvfb-run -a ./scripts/check.sh
 xvfb-run -a ./scripts/check.sh --e2e
 ```
+
+## Dokumentasi Kerja
+
+- Ringkasan lingkup & batasan: `docs/BRIEF.md`
+- Keputusan arsitektur bernomor: `docs/adr/`
+- SOP operasional & pemulihan insiden: `docs/RUNBOOK.md`
 
 ## Lisensi & Atribusi
 

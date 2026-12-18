@@ -11,6 +11,7 @@ Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mem
 - `WipeInitDialog` & `wipe_and_init_table` terpadu (`GPT`, `MBR/msdos`, atau `Raw/none` + opsional zero-fill 10 MiB) serta penanganan visual drive tanpa tabel partisi.
 - Dukungan penuh `exfat` termasuk `exfatlabel` dan pemetaan `parted` `exfat -> ntfs` sebelum `mkfs.exfat`.
 - `QueuePanel` dengan matriks anti-konflik (`queue_validator`), hapus item instan + bar `Undo` inline 6 detik, dan `ConfirmApplyDialog` tunggal sebelum eksekusi fisik.
+- Dokumentasi kerja `docs/BRIEF.md`, `docs/adr/0001..0005`, dan `docs/RUNBOOK.md` (menggantikan `blueprint.md` pra-build).
 - Gerbang kualitas `./scripts/check.sh` (`ruff`, `pytest`, `<300L`, R3 UI borderless check, pemindai OPSEC), suite E2E loopback `/tmp/*.img` (`--e2e`), Break-It Pass (`tests/test_breakit.py`), serta `LICENSE` MIT.
 
 ### Changed
