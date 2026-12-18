@@ -1,80 +1,118 @@
-"""Interactive AOMEI-style mouse-draggable Resize & Move graphical bar."""
+"""Interactive AOMEI Resize/Move/Create partition bar with capacity ruler and used-data block."""
 
 from __future__ import annotations
 
 from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
-from PyQt6.QtGui import (
-    QBrush,
-    QColor,
-    QMouseEvent,
-    QPainter,
-    QPainterPath,
-    QPaintEvent,
-)
+from PyQt6.QtGui import QBrush, QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPaintEvent
 from PyQt6.QtWidgets import QWidget
 
 from megaparted.core.models import format_bytes
 from megaparted.core.scanner import MIB
 from megaparted.ui.theme import PALETTE, fs_stripe_color
 
-_HANDLE_W = 12
-_HIT_PAD = 11
+HANDLE_W = 14
+HIT_PAD = 12
+TOP_H = 22
+BAR_H = 54
+BAR_Y = TOP_H + 2
+RULER_Y = BAR_Y + BAR_H + 4
+
+
+def fmt_mb(mb: int) -> str:
+    """Format MiB count into clean human-readable capacity string."""
+    return "0 MB" if mb <= 0 else format_bytes(mb * MIB)
+
+
+def draw_grip(p: QPainter, hx: float, y: float, h: float, active: bool) -> None:
+    """Draw a solid matte draggable handle with crisp dual grip ticks."""
+    col = PALETTE["accent_hover" if active else "accent"]
+    p.fillRect(QRectF(hx, y, HANDLE_W, h), QColor(col))
+    p.setBrush(QColor("#FFFFFF"))
+    cy = y + h / 2.0
+    p.drawRoundedRect(QRectF(hx + 4.5, cy - 8, 1.8, 16), 0.9, 0.9)
+    p.drawRoundedRect(QRectF(hx + 8.0, cy - 8, 1.8, 16), 0.9, 0.9)
+
+
+def draw_ruler(p: QPainter, w: int, total_mb: int) -> None:
+    """Draw a 5-point proportional scale ruler (0%..100%) below the partition bar."""
+    f = QFont(p.font())
+    f.setPointSize(8)
+    p.setFont(f)
+    for i in range(5):
+        frac = i / 4.0
+        tx = int(frac * (w - 2)) + 1
+        p.fillRect(QRect(tx, RULER_Y, 1, 5), QColor("#94A3B8"))
+        lbl = fmt_mb(round(total_mb * frac))
+        p.setPen(QColor(PALETTE["text_muted"]))
+        if i == 0:
+            p.drawText(QRect(0, RULER_Y + 6, 90, 14), Qt.AlignmentFlag.AlignLeft, lbl)
+        elif i == 4:
+            p.drawText(QRect(w - 94, RULER_Y + 6, 94, 14), Qt.AlignmentFlag.AlignRight, lbl)
+        else:
+            p.drawText(QRect(tx - 45, RULER_Y + 6, 90, 14), Qt.AlignmentFlag.AlignCenter, lbl)
 
 
 class DraggableResizeBar(QWidget):
-    """Graphical bar supporting left/right edge resize handles and middle body drag-to-move."""
+    """Graphical Resize/Move/Create bar with live readouts, used-space block, and ruler."""
 
     rangeChanged = pyqtSignal(int, int)
 
-    def __init__(self, fstype: str | None, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, fstype: str | None, allow_move: bool = True, parent: QWidget | None = None
+    ) -> None:
         super().__init__(parent)
-        self._fstype = fstype
-        self._total = 100
-        self._before = 0
-        self._size = 100
-        self._min_size = 1
-        self._used = 0
+        self._fstype, self._allow_move = fstype, allow_move
+        self._total, self._before, self._size, self._min_size, self._used = 100, 0, 100, 1, 0
         self._mode: str | None = None
+        self._hover_zone: str | None = None
         self._drag_origin_x = 0.0
-        self._orig_before = 0
-        self._orig_size = 100
-        self.setMinimumHeight(60)
+        self._orig_before, self._orig_size = 0, 100
+        self.setFixedHeight(104)
         self.setMouseTracking(True)
+
+    def set_fstype(self, fstype: str) -> None:
+        self._fstype = fstype
+        self.update()
 
     def set_metrics(
         self, total: int, before: int, size: int, min_size: int = 1, used: int = 0
     ) -> None:
-        """Update displayed MB geometry from dialog spinboxes."""
+        """Update displayed MB geometry from dialog controls."""
         self._total = max(1, total)
         self._min_size = max(1, min(min_size, self._total))
         self._size = max(self._min_size, min(size, self._total))
-        self._before = max(0, min(before, self._total - self._size))
+        self._before = 0 if not self._allow_move else max(0, min(before, self._total - self._size))
         self._used = max(0, used)
         self.update()
 
     def _bar_rect(self) -> tuple[int, int]:
         w = max(1, self.width())
         px = int((self._before / self._total) * w)
-        pw = max(28, int((self._size / self._total) * w))
+        pw = max(32, int((self._size / self._total) * w))
         if px + pw > w:
             px = max(0, w - pw)
         return px, pw
 
-    def _hit_zone(self, x: float) -> str | None:
+    def _hit_zone(self, x: float, y: float) -> str | None:
+        if not (BAR_Y - 4 <= y <= BAR_Y + BAR_H + 4):
+            return None
         px, pw = self._bar_rect()
         right = px + pw
-        if abs(x - px) <= _HIT_PAD:
+        if self._allow_move and abs(x - px) <= HIT_PAD:
             return "left"
-        if abs(x - right) <= _HIT_PAD:
+        if abs(x - right) <= HIT_PAD:
             return "right"
-        if px < x < right:
+        if self._allow_move and px < x < right:
             return "move"
         return None
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        x = event.position().x()
+        x, y = event.position().x(), event.position().y()
         if self._mode is None:
-            zone = self._hit_zone(x)
+            zone = self._hit_zone(x, y)
+            if zone != self._hover_zone:
+                self._hover_zone = zone
+                self.update()
             if zone in ("left", "right"):
                 self.setCursor(Qt.CursorShape.SizeHorCursor)
             elif zone == "move":
@@ -86,12 +124,10 @@ class DraggableResizeBar(QWidget):
         w = max(1, self.width())
         delta_mb = round(((x - self._drag_origin_x) / w) * self._total)
         before, size = self._orig_before, self._orig_size
-
         if self._mode == "move":
             before = max(0, min(self._total - size, self._orig_before + delta_mb))
         elif self._mode == "right":
-            max_sz = self._total - before
-            size = max(self._min_size, min(max_sz, self._orig_size + delta_mb))
+            size = max(self._min_size, min(self._total - before, self._orig_size + delta_mb))
         elif self._mode == "left":
             end = self._orig_before + self._orig_size
             before = max(0, min(end - self._min_size, self._orig_before + delta_mb))
@@ -105,13 +141,12 @@ class DraggableResizeBar(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
             return
-        zone = self._hit_zone(event.position().x())
+        zone = self._hit_zone(event.position().x(), event.position().y())
         if zone is None:
             return
         self._mode = zone
         self._drag_origin_x = event.position().x()
-        self._orig_before = self._before
-        self._orig_size = self._size
+        self._orig_before, self._orig_size = self._before, self._size
         if zone == "move":
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
         self.update()
@@ -122,59 +157,96 @@ class DraggableResizeBar(QWidget):
             self.mouseMoveEvent(event)
             self.update()
 
+    def leaveEvent(self, _event) -> None:
+        self._hover_zone = None
+        self.update()
+
     def paintEvent(self, _event: QPaintEvent) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        w, h = self.width(), self.height()
-        p.setPen(Qt.PenStyle.NoPen)
+        w = self.width()
+        after = max(0, self._total - self._before - self._size)
 
-        # Hatched unallocated recessed track
-        track = QRectF(0, 0, w, h)
-        track_path = QPainterPath()
-        track_path.addRoundedRect(track, 10, 10)
-        p.fillPath(track_path, QColor(PALETTE["bg_track"]))
-        p.save()
-        p.setClipPath(track_path)
-        p.fillRect(QRect(0, 0, w, h), QBrush(QColor("#CBD5E1"), Qt.BrushStyle.BDiagPattern))
-        p.restore()
-
-        # Partition block with clipped top stripe
-        px, pw = self._bar_rect()
-        seg = QRectF(px, 3, pw, h - 6)
-        seg_path = QPainterPath()
-        seg_path.addRoundedRect(seg, 7, 7)
-        body_col = PALETTE["bg_selected"] if self._mode else PALETTE["bg_panel"]
-        p.fillPath(seg_path, QColor(body_col))
-
-        stripe = fs_stripe_color(self._fstype, False, False)
-        p.save()
-        p.setClipPath(seg_path)
-        p.fillRect(QRectF(px, 3, pw, 6), QColor(stripe))
-
-        # Used-data floor fill
-        if self._used > 0 and pw > 24:
-            uw = min(pw - 24, max(6, int((self._used / self._total) * w)))
-            p.setBrush(QColor(stripe))
-            p.drawRoundedRect(QRectF(px + 12, h - 12, uw, 5), 2.5, 2.5)
-
-        # Left & right draggable solid matte handles
-        h_col = QColor(PALETTE["accent"])
-        for hx in (px, px + pw - _HANDLE_W):
-            p.fillRect(QRectF(hx, 9, _HANDLE_W, h - 18), h_col)
-            p.setBrush(QColor("#FFFFFF"))
-            cy = h / 2.0
-            p.drawRoundedRect(QRectF(hx + 4, cy - 7, 1.5, 14), 0.75, 0.75)
-            p.drawRoundedRect(QRectF(hx + 7, cy - 7, 1.5, 14), 0.75, 0.75)
-        p.restore()
-
-        # Centered size readout inside bar
-        if pw >= 96:
+        f_sm = QFont(self.font())
+        f_sm.setPointSize(8)
+        f_sm.setBold(True)
+        p.setFont(f_sm)
+        if self._allow_move:
+            p.setPen(QColor(PALETTE["warning"] if self._before > 0 else PALETTE["text_muted"]))
+            p.drawText(
+                QRect(0, 0, w // 3, TOP_H),
+                Qt.AlignmentFlag.AlignLeft,
+                f"Before: {fmt_mb(self._before)}",
+            )
             p.setPen(QColor(PALETTE["text_primary"]))
-            f = p.font()
-            f.setPointSize(9)
-            f.setBold(True)
-            p.setFont(f)
-            label = format_bytes(self._size * MIB)
-            p.drawText(QRect(px + _HANDLE_W, 9, pw - _HANDLE_W * 2, h - 20),
-                       Qt.AlignmentFlag.AlignCenter, label)
+            free_mb = max(0, self._size - self._used)
+            mid = f"Size: {fmt_mb(self._size)}"
+            if self._used:
+                mid += f" (Free {fmt_mb(free_mb)})"
+            p.drawText(QRect(0, 0, w, TOP_H), Qt.AlignmentFlag.AlignCenter, mid)
+        else:
+            p.setPen(QColor(PALETTE["text_primary"]))
+            p.drawText(
+                QRect(0, 0, w // 2, TOP_H),
+                Qt.AlignmentFlag.AlignLeft,
+                f"New Partition: {fmt_mb(self._size)}",
+            )
+
+        p.setPen(QColor(PALETTE["warning"] if after > 0 else PALETTE["text_muted"]))
+        p.drawText(
+            QRect(w - w // 2, 0, w // 2, TOP_H),
+            Qt.AlignmentFlag.AlignRight,
+            f"Unallocated: {fmt_mb(after)}" if not self._allow_move else f"After: {fmt_mb(after)}",
+        )
+
+        p.setPen(Qt.PenStyle.NoPen)
+        track = QRectF(0, BAR_Y, w, BAR_H)
+        t_path = QPainterPath()
+        t_path.addRoundedRect(track, 9, 9)
+        p.fillPath(t_path, QColor(PALETTE["bg_track"]))
+        p.save()
+        p.setClipPath(t_path)
+        p.fillRect(track, QBrush(QColor("#CBD5E1"), Qt.BrushStyle.BDiagPattern))
+        p.restore()
+
+        px, pw = self._bar_rect()
+        seg = QRectF(px, BAR_Y + 2, pw, BAR_H - 4)
+        s_path = QPainterPath()
+        s_path.addRoundedRect(seg, 7, 7)
+        p.fillPath(s_path, QColor("#EBF3FE" if self._mode else PALETTE["bg_panel"]))
+        stripe = fs_stripe_color(self._fstype, False, False)
+
+        p.save()
+        p.setClipPath(s_path)
+        left_pad = HANDLE_W if self._allow_move else 0
+        inner_w = max(0, pw - left_pad - HANDLE_W)
+        if self._used > 0 and inner_w > 4:
+            uw = min(inner_w, max(4, int((self._used / self._total) * w)))
+            p.fillRect(QRectF(px + left_pad, BAR_Y + 7, uw, BAR_H - 9), QColor("#CFE2FC"))
+            p.fillRect(
+                QRectF(px + left_pad + uw - 2, BAR_Y + 7, 2, BAR_H - 9),
+                QColor(PALETTE["accent"]),
+            )
+        p.fillRect(QRectF(px, BAR_Y + 2, pw, 5), QColor(stripe))
+
+        if self._allow_move:
+            l_act = self._mode == "left" or self._hover_zone == "left"
+            draw_grip(p, px, BAR_Y + 7, BAR_H - 9, l_act)
+        r_act = self._mode == "right" or self._hover_zone == "right"
+        draw_grip(p, px + pw - HANDLE_W, BAR_Y + 7, BAR_H - 9, r_act)
+        p.restore()
+
+        if inner_w >= 68:
+            p.setPen(QColor(PALETTE["text_primary"]))
+            f_b = QFont(self.font())
+            f_b.setPointSize(9)
+            f_b.setBold(True)
+            p.setFont(f_b)
+            p.drawText(
+                QRect(px + left_pad, BAR_Y + 7, inner_w, BAR_H - 9),
+                Qt.AlignmentFlag.AlignCenter,
+                fmt_mb(self._size),
+            )
+
+        draw_ruler(p, w, self._total)
         p.end()

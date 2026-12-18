@@ -233,6 +233,18 @@ def test_ui_polish_draggable_resize_status_bar_and_smart_cards() -> None:
     assert dlg.spin_after.value() == dlg._total_zone_mb - 550
     dlg.close()
 
+    from megaparted.ui.dialogs_size import CreateDialog, SplitDialog
+    cdlg = CreateDialog(disks[1].layout[1])
+    cdlg.preview.rangeChanged.emit(0, 250)
+    assert cdlg.spin_mb.value() == 250
+    cdlg.close()
+
+    sp_dlg = SplitDialog(usb_p1, bounds)
+    sp_dlg.split_bar.splitChanged.emit(320)
+    assert sp_dlg.spin_keep.value() == 320
+    assert "320 MB" in sp_dlg.card_keep.lbl_val.text()
+    sp_dlg.close()
+
     # Verify BottomStatusBar & Sidebar Target Card / Inline Queue Footer
     win = MainWindow(auto_scan=False)
     win.load_disks(disks)

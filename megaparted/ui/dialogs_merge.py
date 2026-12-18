@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSpinBox, QWidget
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QSlider, QSpinBox, QWidget
 
 from megaparted.core.models import DiskInfo, PartitionInfo
 from megaparted.core.scanner import MIB, MIN_RESIZE_MB, get_resize_bounds
-from megaparted.ui.dialogs_base import ThemedDialog
+from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
 from megaparted.ui.theme import PALETTE
 
 
@@ -78,10 +78,12 @@ class AllocateDialog(ThemedDialog):
     def __init__(
         self, disk: DiskInfo, target: PartitionInfo, parent: QWidget | None = None
     ) -> None:
-        super().__init__("Allocate Free Space", width=480, parent=parent)
+        super().__init__("Allocate Free Space", width=500, parent=parent)
+        self._target_mb = target.size // MIB
+        self._donor_sizes: dict[str, int] = {}
         self.add_header(
             f"Allocate Free Space to /dev/{target.name}",
-            "Take free space from a donor partition on the same disk and expand this partition.",
+            f"Target current size: {target.size_human}. Choose a donor partition to borrow space.",
         )
 
         self.body.addWidget(QLabel("Donor Partition (Free Space Source)"))
@@ -100,10 +102,19 @@ class AllocateDialog(ThemedDialog):
             )
             if spare_mb >= MIN_RESIZE_MB:
                 self._donor_max[seg.name] = spare_mb
+                self._donor_sizes[seg.name] = seg.size // MIB
                 self.combo_donor.addItem(
-                    f"/dev/{seg.name} ({seg.size_human}, up to {spare_mb} MB available)", seg.name
+                    f"/dev/{seg.name} ({seg.size_human}, up to {spare_mb:,} MB spare)", seg.name
                 )
         self.body.addWidget(self.combo_donor)
+
+        cards = QHBoxLayout()
+        cards.setSpacing(10)
+        self.card_donor = MetricCard("Donor New Size", "-")
+        self.card_target = MetricCard(f"/dev/{target.name} New Size", "-")
+        cards.addWidget(self.card_donor, 1)
+        cards.addWidget(self.card_target, 1)
+        self.body.addLayout(cards)
 
         s_row = QHBoxLayout()
         s_row.addWidget(QLabel("Amount to Allocate (MB):"), 1)
@@ -113,6 +124,12 @@ class AllocateDialog(ThemedDialog):
         self.spin_mb.setMinimumWidth(144)
         s_row.addWidget(self.spin_mb)
         self.body.addLayout(s_row)
+
+        self.slider_mb = QSlider(Qt.Orientation.Horizontal)
+        self.body.addWidget(self.slider_mb)
+        self.spin_mb.valueChanged.connect(self.slider_mb.setValue)
+        self.slider_mb.valueChanged.connect(self.spin_mb.setValue)
+        self.spin_mb.valueChanged.connect(self._update_cards)
 
         note = QLabel(
             "Intermediate partitions between donor and target shift via sfdisk --move-data."
@@ -132,8 +149,18 @@ class AllocateDialog(ThemedDialog):
     def _sync_bounds(self) -> None:
         donor = str(self.combo_donor.currentData() or "")
         hi = self._donor_max.get(donor, MIN_RESIZE_MB)
-        self.spin_mb.setRange(MIN_RESIZE_MB, max(MIN_RESIZE_MB, hi))
+        top = max(MIN_RESIZE_MB, hi)
+        self.spin_mb.setRange(MIN_RESIZE_MB, top)
+        self.slider_mb.setRange(MIN_RESIZE_MB, top)
         self.spin_mb.setValue(min(hi, max(MIN_RESIZE_MB, hi // 2)))
+        self._update_cards()
+
+    def _update_cards(self) -> None:
+        donor = str(self.combo_donor.currentData() or "")
+        amt = self.spin_mb.value()
+        d_sz = self._donor_sizes.get(donor, 0)
+        self.card_donor.set_value(f"{max(0, d_sz - amt):,} MB" if donor else "-")
+        self.card_target.set_value(f"{self._target_mb + amt:,} MB")
 
     def values(self) -> tuple[str, int]:
         """Return (donor_partition_name, alloc_mb)."""
