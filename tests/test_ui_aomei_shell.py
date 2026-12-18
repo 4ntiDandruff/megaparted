@@ -106,3 +106,65 @@ def test_aomei_royal_blue_dialog_header() -> None:
     assert isinstance(banner, QFrame)
     assert banner.objectName() == "aomeiDialogBanner"
     assert banner.minimumHeight() >= 70
+
+
+@pytest.mark.usefixtures("qt_app")
+def test_right_sidebar_pie_chart_and_inline_inspector(monkeypatch: pytest.MonkeyPatch) -> None:
+    from PyQt6.QtWidgets import QApplication
+
+    from megaparted.core.models import DiskInfo, PartitionInfo
+    from megaparted.ui.inspector_panel import InlineInspectorPanel
+    from megaparted.ui.main_window import MainWindow
+    from megaparted.ui.pie_chart import UsagePieWidget
+
+    mib = 1024 * 1024
+    p1 = PartitionInfo(
+        name="sdb1", disk="sdb", is_unallocated=False,
+        start_b=1 * mib, end_b=501 * mib - 1, size=500 * mib, size_human="500,0 MB",
+        fstype="ext4", label="DATA", mountpoints=[], flags=[], fs_used=200 * mib,
+    )
+    disk = DiskInfo(
+        name="sdb", path="/dev/sdb", size=1000 * mib, size_human="1,0 GB",
+        model="Samsung SSD 870", pttype="gpt", tran="sata", serial="S5Y12345",
+        is_system=False, layout=[p1],
+    )
+
+    pie = UsagePieWidget()
+    pie.set_usage(0.4, False)
+    assert pie.used_ratio == pytest.approx(0.4)
+    pie.set_usage(None, True)
+    assert pie.is_unallocated is True
+
+    win = MainWindow(auto_scan=False)
+    win.load_disks([disk])
+    # Sidebar MUST sit to the RIGHT of the main workspace (index 1 in horizontal splitter)
+    assert win.main_splitter.widget(1) is win.sidebar
+    assert win.sidebar.stack.currentWidget() is win.sidebar.ops_page
+
+    # Selecting partition and clicking Properties opens Inline Inspector in right sidebar
+    win._on_selection_changed("sdb", p1)
+    assert win.sidebar.pie_chart.isHidden() is False
+    win.sidebar.btn_properties.click()
+    assert win.sidebar.stack.currentWidget() is win.sidebar.inspector_page
+    assert isinstance(win.sidebar.inspector_page, InlineInspectorPanel)
+    assert "/dev/sdb1" in win.sidebar.inspector_page.get_specs_text()
+
+    # Copy specs copies text to clipboard
+    win.sidebar.inspector_page.btn_copy.click()
+    cb = QApplication.clipboard()
+    assert cb is not None and "/dev/sdb1" in cb.text()
+
+    # Back button returns to contextual operations page
+    win.sidebar.inspector_page.btn_back.click()
+    assert win.sidebar.stack.currentWidget() is win.sidebar.ops_page
+
+    # Disk mode shows Properties & Health and S.M.A.R.T. card with Details signal
+    win._on_selection_changed("sdb", None)
+    assert "Health" in win.sidebar.btn_properties.text()
+    win.sidebar.btn_properties.click()
+    assert win.sidebar.inspector_page.smart_card.isHidden() is False
+    routed: list[str] = []
+    monkeypatch.setattr(win, "handle_action", routed.append)
+    win.sidebar.inspector_page.btn_smart_details.click()
+    assert routed == ["smart_health"]
+    win.close()

@@ -1,4 +1,4 @@
-"""Slim borderless AOMEI bottom status bar, shortcuts, and MainWindow chrome assembly."""
+"""Slim borderless AOMEI bottom status bar, shortcuts, and inverted 3-zone window assembly."""
 
 from __future__ import annotations
 
@@ -11,7 +11,13 @@ from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSplitter, QVBoxLayout,
 from megaparted.core.models import DiskInfo, PartitionInfo, format_pttype
 from megaparted.ui.action_sidebar import ActionSidebar
 from megaparted.ui.disk_map import StackedDiskMapWidget
-from megaparted.ui.theme import PALETTE
+from megaparted.ui.menu_router import (
+    copy_session_logs,
+    open_about_dialog,
+    open_settings_dialog,
+    route_category_action,
+)
+from megaparted.ui.palette import PALETTE
 from megaparted.ui.top_toolbar import StatusBannerArea, TopToolbar
 from megaparted.ui.volume_table import VolumeTableWidget
 
@@ -25,17 +31,15 @@ class BottomStatusBar(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("statusBarFrame")
-        self.setFixedHeight(36)
+        self.setFixedHeight(34)
 
         lay = QHBoxLayout(self)
         lay.setContentsMargins(14, 4, 14, 4)
         lay.setSpacing(12)
-
         self.lbl_left = QLabel("Ready")
         self.lbl_left.setObjectName("mutedLabel")
         self.lbl_right = QLabel("")
         self.lbl_right.setObjectName("mutedLabel")
-
         lay.addWidget(self.lbl_left, 1)
         lay.addWidget(self.lbl_right)
 
@@ -63,7 +67,6 @@ class BottomStatusBar(QFrame):
             align = "4K Aligned" if part.aligned_4k else "Unaligned"
             mp = f" · {part.mountpoints[0]}" if part.mountpoints else ""
             left = f"/dev/{part.name} · {fs} · {part.size_human} · {align}{mp}"
-
         self.lbl_left.setText(left)
 
         if busy:
@@ -77,31 +80,40 @@ class BottomStatusBar(QFrame):
 
 
 def build_and_wire_window(win: MainWindow) -> list[QShortcut]:
-    """Assemble the 3-zone AOMEI layout, connect signals, and install keyboard shortcuts."""
+    """Assemble inverted 3-zone AOMEI layout: Top Royal Blue Ribbon, Left Table/Map, Right Panel."""
     central = QWidget()
     win.setCentralWidget(central)
-    root = QVBoxLayout(central)
-    root.setContentsMargins(10, 10, 10, 8)
-    root.setSpacing(8)
+    outer = QVBoxLayout(central)
+    outer.setContentsMargins(0, 0, 0, 0)
+    outer.setSpacing(0)
 
     win.toolbar = tb = TopToolbar()
+    outer.addWidget(tb)
+
     win.banners = StatusBannerArea()
-    root.addWidget(tb)
-    root.addWidget(win.banners)
+    outer.addWidget(win.banners)
+
+    body_wrap = QWidget()
+    body = QVBoxLayout(body_wrap)
+    body.setContentsMargins(8, 8, 8, 6)
+    body.setSpacing(6)
 
     hs, vs = QSplitter(Qt.Orientation.Horizontal), QSplitter(Qt.Orientation.Vertical)
+    win.main_splitter = hs
     win.sidebar = sb = ActionSidebar()
     win.volume_table, win.disk_map = VolumeTableWidget(), StackedDiskMapWidget()
     vs.addWidget(win.volume_table)
     vs.addWidget(win.disk_map)
-    vs.setSizes([350, 320])
-    hs.addWidget(sb)
+    vs.setSizes([340, 320])
+    # AOMEI v10.10-v11.0 layout: Main workspace LEFT, Contextual Sidebar RIGHT
     hs.addWidget(vs)
-    hs.setSizes([278, 1010])
-    root.addWidget(hs, 1)
+    hs.addWidget(sb)
+    hs.setSizes([1016, 284])
+    body.addWidget(hs, 1)
 
     win.status_bar = BottomStatusBar()
-    root.addWidget(win.status_bar)
+    body.addWidget(win.status_bar)
+    outer.addWidget(body_wrap, 1)
 
     for sig, slot in (
         (tb.applyClicked, win.apply_queue),
@@ -109,6 +121,10 @@ def build_and_wire_window(win: MainWindow) -> list[QShortcut]:
         (tb.redoClicked, win.redo_staging),
         (tb.discardClicked, win.discard_staging),
         (tb.refreshClicked, win.start_scan),
+        (tb.settingsClicked, lambda: open_settings_dialog(win)),
+        (tb.copyLogsClicked, lambda: copy_session_logs(win)),
+        (tb.aboutClicked, lambda: open_about_dialog(win)),
+        (tb.categoryActionTriggered, lambda k: route_category_action(win, k)),
         (tb.cloneClicked, win._handle_toolbar_clone),
         (tb.recoverClicked, lambda: win.handle_action("recover_part")),
         (tb.winToolsClicked, lambda: win.handle_action("win_tools")),
@@ -125,6 +141,7 @@ def build_and_wire_window(win: MainWindow) -> list[QShortcut]:
     sb.undoDeleteRequested.connect(win.undo_remove_op)
     sb.applyClicked.connect(win.apply_queue)
     sb.discardClicked.connect(win.discard_staging)
+    sb.smartDetailsRequested.connect(lambda: win.handle_action("smart_health"))
 
     for view in (win.volume_table, win.disk_map):
         view.selectionChanged.connect(win._on_selection_changed)

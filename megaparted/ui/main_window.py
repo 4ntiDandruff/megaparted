@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Callable
 
 from PyQt6.QtCore import QPoint
-from PyQt6.QtWidgets import QApplication, QDialog, QMainWindow
+from PyQt6.QtWidgets import QApplication, QDialog, QMainWindow, QSplitter
 
 from megaparted import __version__
 from megaparted.core.errors import DiskEngineError
@@ -33,6 +33,7 @@ class MainWindow(QMainWindow):
 
     toolbar: TopToolbar
     banners: StatusBannerArea
+    main_splitter: QSplitter
     sidebar: ActionSidebar
     volume_table: VolumeTableWidget
     disk_map: StackedDiskMapWidget
@@ -57,6 +58,7 @@ class MainWindow(QMainWindow):
             scanner_fn, sudo_check_fn, op_executor
         )
         self.caps, self.staging = probe_capabilities(), StagingController()
+        self.prefs: dict[str, str] = {"size_unit": "Auto (GB/MB)", "temp_unit": "Celsius (C)"}
         self._selected_disk: str | None = None
         self._selected_part: PartitionInfo | None = None
         self._priv_ok, self._busy = True, False
@@ -86,6 +88,7 @@ class MainWindow(QMainWindow):
     def start_scan(self) -> None:
         if self._busy:
             return
+        self.toolbar.close_popovers()
         self._busy = True
         self._sync_chrome(*self._find_selected())
         kw: dict[str, object] = {"parent": self}
@@ -141,6 +144,7 @@ class MainWindow(QMainWindow):
         self._sync_chrome(disk, part)
 
     def _on_selection_changed(self, disk_name: str, part: PartitionInfo | None) -> None:
+        self.toolbar.close_popovers()
         self._selected_disk, self._selected_part = disk_name, part
         disk, matched = self._find_selected()
         self.volume_table.select_item(disk_name, matched)
@@ -230,6 +234,9 @@ class MainWindow(QMainWindow):
 
     def handle_action(self, action_key: str) -> None:
         if self._busy:
+            return
+        if action_key == "properties":
+            self.sidebar.show_inspector()
             return
         disk, part = self._find_selected()
         handled, rescan = run_immediate_action(
