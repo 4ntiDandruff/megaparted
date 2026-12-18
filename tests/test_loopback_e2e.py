@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import subprocess
@@ -40,10 +41,8 @@ def loop_disk() -> Iterator[str]:
     try:
         yield loop_name
     finally:
-        try:
+        with contextlib.suppress(Exception):
             unmount_device(loop_name)
-        except Exception:
-            pass
         subprocess.run(["sudo", "-n", "losetup", "-d", loop_path], capture_output=True)
         Path(img_path).unlink(missing_ok=True)
 

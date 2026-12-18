@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import pytest
-from PyQt6.QtWidgets import QApplication
 
 from megaparted.core.models import DiskInfo, PartitionInfo, ResizeBounds
 from megaparted.ui.dialogs_ops import FormatDialog, LabelDialog, WipeInitDialog
@@ -14,17 +12,6 @@ from megaparted.ui.dialogs_size import CreateDialog, ResizeDialog
 from megaparted.ui.icons import SVG_PATHS, render_svg_pixmap
 from megaparted.ui.main_window import MainWindow
 from megaparted.ui.theme import COLORS, concentric_radius
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-
-@pytest.fixture(scope="module")
-def qt_app() -> QApplication:
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication([])
-        app.setStyle("Fusion")
-    return app  # type: ignore[return-value]
 
 
 def _sample_disks() -> list[DiskInfo]:
@@ -92,7 +79,8 @@ def _sample_disks() -> list[DiskInfo]:
     return [os_disk, usb_disk, uninit_disk]
 
 
-def test_solid_icons_and_concentric_radius(qt_app: QApplication) -> None:
+@pytest.mark.usefixtures("qt_app")
+def test_solid_icons_and_concentric_radius() -> None:
     assert concentric_radius(20, 10) == 10
     assert concentric_radius(20, 16) == 10
     assert COLORS["ground"] == "#000000"
@@ -102,7 +90,8 @@ def test_solid_icons_and_concentric_radius(qt_app: QApplication) -> None:
         assert pix.width() == 18
 
 
-def test_main_window_states_selection_persistence_and_grab(qt_app: QApplication) -> None:
+@pytest.mark.usefixtures("qt_app")
+def test_main_window_states_selection_persistence_and_grab() -> None:
     disks = _sample_disks()
     win = MainWindow(auto_scan=False)
     win.apply_scanned_disks(disks)
@@ -138,7 +127,8 @@ def test_main_window_states_selection_persistence_and_grab(qt_app: QApplication)
     win.close()
 
 
-def test_all_dialogs_instantiate_and_validate(qt_app: QApplication) -> None:
+@pytest.mark.usefixtures("qt_app")
+def test_all_dialogs_instantiate_and_validate() -> None:
     disks = _sample_disks()
     usb = disks[1]
     free_small = PartitionInfo(

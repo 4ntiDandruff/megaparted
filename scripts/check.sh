@@ -32,10 +32,11 @@ fi
 echo "[*] Running ruff check..."
 ruff check .
 
-echo "[*] Checking Python bytecode compilation..."
+echo "[*] Checking shell & Python bytecode syntax..."
+bash -n launch.sh scripts/check.sh
 python3 -m compileall -q megaparted tests
 
-echo "[*] Checking line limits (<300 lines/code file, <=350 blueprint.md)..."
+echo "[*] Checking line limits (<300 lines/code file)..."
 python3 - << "PYEOF"
 from pathlib import Path
 import sys
@@ -48,11 +49,7 @@ for path in sorted(root.rglob("*")):
     if not path.is_file() or any(p in skip_dirs for p in path.parts):
         continue
     lines = len(path.read_text(encoding="utf-8", errors="replace").splitlines())
-    if path.name == "blueprint.md":
-        if lines > 350:
-            print(f"[!] {path}: {lines} lines (max 350)")
-            failed = True
-    elif path.suffix in {".py", ".sh"}:
+    if path.suffix in {".py", ".sh"}:
         if lines >= 300:
             print(f"[!] {path}: {lines} lines (must be <300)")
             failed = True

@@ -265,6 +265,9 @@ class MainWindow(QMainWindow):
             self.enqueue_op(op)
 
     def on_wipe_disk_clicked(self) -> None:
-        if self.selected_disk and not self.selected_disk.is_system:
-            if op := prompt_wipe_init_op(self.selected_disk, self):
-                self.enqueue_op(op)
+        if (
+            self.selected_disk
+            and not self.selected_disk.is_system
+            and (op := prompt_wipe_init_op(self.selected_disk, self))
+        ):
+            self.enqueue_op(op)

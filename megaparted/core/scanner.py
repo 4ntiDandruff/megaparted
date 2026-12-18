@@ -10,7 +10,12 @@ from typing import Any
 
 from megaparted.core.errors import ERR_TOOL_FAILED, DiskEngineError
 from megaparted.core.models import DiskInfo, PartitionInfo, ResizeBounds, format_bytes
-from megaparted.core.safety import SYSTEM_MOUNTPOINTS, format_part_name, validate_dev_name
+from megaparted.core.safety import (
+    SYSTEM_MOUNTPOINTS,
+    format_part_name,
+    has_system_mount,
+    validate_dev_name,
+)
 
 SUPPORTED_RESIZE_FS: frozenset[str] = frozenset({"ext2", "ext3", "ext4", "ntfs"})
 SUPPORTED_LABEL_FS: frozenset[str] = frozenset(
@@ -153,18 +158,12 @@ def get_resize_bounds(part: PartitionInfo, probe_used: bool = True) -> ResizeBou
         )
 
     min_b = min(size_b, max(MIN_RESIZE_MB * MIB, int(used_b) + RESIZE_HEADROOM_BYTES))
-    min_mb = min(curr_mb, max(MIN_RESIZE_MB, int(math.ceil(min_b / MIB))))
+    min_mb = min(curr_mb, max(MIN_RESIZE_MB, math.ceil(min_b / MIB)))
     can_shrink = min_mb < curr_mb
     reason = "" if (can_shrink or max_mb > curr_mb) else "Tidak ada ruang untuk shrink atau expand."
     return ResizeBounds(
         True, fs, size_b, int(used_b), min_b, max_b, curr_mb, min_mb, max_mb, can_shrink, reason
     )
-
-
-def _has_sys_mount(item: dict[str, Any]) -> bool:
-    if any(mp in SYSTEM_MOUNTPOINTS for mp in (item.get("mountpoints") or [])):
-        return True
-    return any(_has_sys_mount(ch) for ch in (item.get("children") or []))
 
 
 def _build_disk_layout(
@@ -269,7 +268,7 @@ def scan_all_disks(loop_devices: set[str] | None = None) -> list[DiskInfo]:
                 tran=dev.get("tran"),
                 pttype=pttype,
                 is_usb=is_usb,
-                is_system=_has_sys_mount(dev),
+                is_system=has_system_mount(dev),
                 layout=_build_disk_layout(name, pttype, part_map),
             )
         )

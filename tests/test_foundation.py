@@ -45,7 +45,7 @@ def test_version_and_error_codes() -> None:
         ERR_PART_NOT_FOUND,
         ERR_TOOL_FAILED,
     }
-    assert ALL_ERROR_CODES == expected
+    assert expected == ALL_ERROR_CODES
 
 
 def test_disk_engine_error_structure() -> None:

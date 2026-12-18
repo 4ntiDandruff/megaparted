@@ -105,14 +105,14 @@ class PartitionBarWidget(QWidget):
             if adj_sum > 0:
                 raw = [rw - excess * (a / adj_sum) for rw, a in zip(raw, adj, strict=True)]
 
-        widths = [max(min_w, int(round(rw))) for rw in raw]
+        widths = [max(min_w, round(rw)) for rw in raw]
         diff = usable - sum(widths)
         if widths:
             idx_max = max(range(len(widths)), key=lambda i: widths[i])
             widths[idx_max] = max(min_w, widths[idx_max] + diff)
         return widths
 
-    def paintEvent(self, event) -> None:  # type: ignore[override]
+    def paintEvent(self, _event) -> None:  # type: ignore[override]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 

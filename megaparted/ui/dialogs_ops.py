@@ -103,11 +103,11 @@ class LabelDialog(MatteDialog):
 class WipeInitDialog(MatteDialog):
     """Dialog to wipe disk signatures and initialize GPT, MBR (msdos), or raw none."""
 
-    OPTIONS: list[tuple[str, str]] = [
+    OPTIONS: tuple[tuple[str, str], ...] = (
         ("GPT - Modern & Disk > 2 TB (Rekomendasi)", "gpt"),
         ("MBR / DOS - Kompatibilitas Legacy", "msdos"),
         ("Bersihkan Total Tanpa Tabel Partisi (Raw)", "none"),
-    ]
+    )
 
     def __init__(self, disk: DiskInfo, parent: QWidget | None = None) -> None:
         super().__init__(f"Wipe & Inisialisasi - {disk.name}", parent, width=450)

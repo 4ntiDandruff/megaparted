@@ -72,10 +72,7 @@ class ScanWorker(QThread):
         try:
             self._sudo_check_fn()
         except DiskEngineError as exc:
-            if exc.code == ERR_PRIVILEGE_REQUIRED:
-                priv_msg = exc.message
-            else:
-                priv_msg = str(exc)
+            priv_msg = exc.message if exc.code == ERR_PRIVILEGE_REQUIRED else str(exc)
         try:
             disks = self._scanner_fn()
             self.scanFinished.emit(disks, priv_msg)

@@ -77,14 +77,11 @@ def check_sudo_ready() -> None:
         )
 
 
-def _tree_has_system_mount(item: dict[str, Any]) -> bool:
-    for mp in item.get("mountpoints") or []:
-        if mp in SYSTEM_MOUNTPOINTS:
-            return True
-    for child in item.get("children") or []:
-        if _tree_has_system_mount(child):
-            return True
-    return False
+def has_system_mount(item: dict[str, Any]) -> bool:
+    """Return True if a block device node or any nested child hosts a critical OS mountpoint."""
+    if any(mp in SYSTEM_MOUNTPOINTS for mp in (item.get("mountpoints") or [])):
+        return True
+    return any(has_system_mount(child) for child in (item.get("children") or []))
 
 
 def is_system_device(dev_name: str) -> bool:
@@ -113,7 +110,7 @@ def is_system_device(dev_name: str) -> bool:
         data = json.loads(res.stdout)
     except json.JSONDecodeError:
         return False
-    return any(_tree_has_system_mount(blk) for blk in data.get("blockdevices", []))
+    return any(has_system_mount(blk) for blk in data.get("blockdevices", []))
 
 
 def guard_not_system_device(dev_name: str) -> None:

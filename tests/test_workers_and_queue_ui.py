@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import os
 from unittest.mock import patch
 
-import pytest
 from PyQt6.QtWidgets import QApplication
 
 from megaparted.core.errors import (
@@ -16,17 +14,6 @@ from megaparted.core.errors import (
 from megaparted.core.models import DiskInfo, OpResult, QueuedOp
 from megaparted.ui.main_window import MainWindow
 from megaparted.workers.task_worker import QueueWorker, ScanWorker
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
-
-@pytest.fixture(scope="module")
-def qt_app() -> QApplication:
-    app = QApplication.instance()
-    if app is None:
-        app = QApplication([])
-        app.setStyle("Fusion")
-    return app  # type: ignore[return-value]
 
 
 def _make_op(oid: str, op_type: str = "label", disk: str = "sdb", part: str = "sdb1") -> QueuedOp:

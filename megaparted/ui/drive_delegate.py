@@ -14,7 +14,7 @@ from megaparted.ui.theme import COLORS
 class DriveItemDelegate(QStyledItemDelegate):
     """Render each physical drive as a flat matte OLED tile without borders or wrapper boxes."""
 
-    def sizeHint(self, option, index) -> QSize:  # type: ignore[override]
+    def sizeHint(self, option, _index) -> QSize:  # type: ignore[override]
         return QSize(option.rect.width(), 72)
 
     def paint(self, painter: QPainter, option, index) -> None:  # type: ignore[override]
