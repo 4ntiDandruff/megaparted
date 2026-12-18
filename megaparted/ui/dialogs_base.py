@@ -1,4 +1,4 @@
-"""Light Matte borderless base dialog, Apply confirmation, and Disk/Partition Properties."""
+"""AOMEI Royal Blue Matte borderless base dialog, Apply confirmation, and Properties."""
 
 from __future__ import annotations
 
@@ -22,7 +22,8 @@ from megaparted.core.models import (
     format_int_id,
     format_pttype,
 )
-from megaparted.ui.theme import PALETTE
+from megaparted.ui.icons import render_svg_pixmap
+from megaparted.ui.palette import PALETTE
 
 
 def fmt_int(value: int) -> str:
@@ -30,8 +31,47 @@ def fmt_int(value: int) -> str:
     return format_int_id(value)
 
 
+def build_aomei_dialog_header(
+    heading: str,
+    subtitle: str = "",
+    icon_key: str = "disk",
+    right_widget: QWidget | None = None,
+) -> QFrame:
+    """Create the AOMEI v10.10-v11.0 Royal Blue (#2665FF) flat matte dialog header banner."""
+    banner = QFrame()
+    banner.setObjectName("aomeiDialogBanner")
+    banner.setMinimumHeight(74)
+    hl = QHBoxLayout(banner)
+    hl.setContentsMargins(16, 12, 16, 12)
+    hl.setSpacing(12)
+
+    ic = QLabel()
+    ic.setPixmap(render_svg_pixmap(icon_key or "disk", "#FFFFFF", 28))
+    ic.setFixedSize(34, 34)
+    ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    hl.addWidget(ic)
+
+    vl = QVBoxLayout()
+    vl.setContentsMargins(0, 0, 0, 0)
+    vl.setSpacing(3)
+    h = QLabel(heading)
+    h.setStyleSheet("color: #FFFFFF; font-size: 15px; font-weight: 700;")
+    vl.addWidget(h)
+    sub_lbl: QLabel | None = None
+    if subtitle:
+        sub_lbl = QLabel(subtitle)
+        sub_lbl.setStyleSheet("color: #E2EBFF; font-size: 12px;")
+        sub_lbl.setWordWrap(True)
+        vl.addWidget(sub_lbl)
+    hl.addLayout(vl, 1)
+    if right_widget is not None:
+        hl.addWidget(right_widget)
+    banner.subtitle_label = sub_lbl  # type: ignore[attr-defined]
+    return banner
+
+
 class ThemedDialog(QDialog):
-    """Base 100% borderless solid matte Light Mode modal dialog."""
+    """Base 100% borderless solid matte AOMEI modal dialog."""
 
     def __init__(self, title: str, width: int = 480, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -40,38 +80,28 @@ class ThemedDialog(QDialog):
         self.setModal(True)
 
         self._outer = QVBoxLayout(self)
-        self._outer.setContentsMargins(16, 16, 16, 16)
-        self._outer.setSpacing(12)
+        self._outer.setContentsMargins(12, 12, 12, 12)
+        self._outer.setSpacing(10)
 
         self._card = QFrame()
         self._card.setObjectName("panelCard")
         self.body = QVBoxLayout(self._card)
-        self.body.setContentsMargins(18, 18, 18, 18)
+        self.body.setContentsMargins(16, 16, 16, 16)
         self.body.setSpacing(12)
         self._outer.addWidget(self._card)
+        self.lbl_subtitle: QLabel | None = None
 
     def add_header(
-        self, heading: str, subtitle: str = "", right_widget: QWidget | None = None
+        self,
+        heading: str,
+        subtitle: str = "",
+        right_widget: QWidget | None = None,
+        icon_key: str = "disk",
     ) -> QLabel | None:
-        """Add consistent bold title, optional right control, and secondary subtitle."""
-        h = QLabel(heading)
-        h.setStyleSheet("font-size: 16px; font-weight: 700;")
-        if right_widget is not None:
-            top = QHBoxLayout()
-            top.setContentsMargins(0, 0, 0, 0)
-            top.setSpacing(10)
-            top.addWidget(h, 1)
-            top.addWidget(right_widget)
-            self.body.addLayout(top)
-        else:
-            self.body.addWidget(h)
-        self.lbl_subtitle: QLabel | None = None
-        if subtitle:
-            s = QLabel(subtitle)
-            s.setObjectName("mutedLabel")
-            s.setWordWrap(True)
-            self.body.addWidget(s)
-            self.lbl_subtitle = s
+        """Add AOMEI Royal Blue top banner header with optional right widget & subtitle."""
+        banner = build_aomei_dialog_header(heading, subtitle, icon_key, right_widget)
+        self.body.addWidget(banner)
+        self.lbl_subtitle = getattr(banner, "subtitle_label", None)
         return self.lbl_subtitle
 
     def add_footer(
@@ -108,15 +138,26 @@ class ThemedDialog(QDialog):
 
 
 class ConfirmApplyDialog(ThemedDialog):
-    """Single physical-write confirmation gate listing all queued Pending Operations."""
+    """Explicit Pending Operations confirmation modal before committing writes to disk."""
 
     def __init__(self, ops: list[QueuedOp], parent: QWidget | None = None) -> None:
-        super().__init__("Apply Pending Operations", width=520, parent=parent)
+        super().__init__("Pending Operations", width=560, parent=parent)
         self.add_header(
-            f"Apply {len(ops)} Pending Operation(s)?",
-            "Physical writes will start immediately on the target disk(s). "
-            "Do not disconnect USB drives or turn off power while writing.",
+            f"Pending Operations ({len(ops)})",
+            "Review all staged disk operations carefully before executing.",
+            icon_key="apply",
         )
+        warn = QFrame()
+        warn.setObjectName("warnBanner")
+        wl = QHBoxLayout(warn)
+        wl.setContentsMargins(12, 8, 12, 8)
+        wtxt = QLabel(
+            "Warning: Writing partition changes to physical disks cannot be undone once started."
+        )
+        wtxt.setStyleSheet(f"color: {PALETTE['danger']}; font-weight: 600;")
+        wtxt.setWordWrap(True)
+        wl.addWidget(wtxt)
+        self.body.addWidget(warn)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -125,7 +166,7 @@ class ConfirmApplyDialog(ThemedDialog):
         vl = QVBoxLayout(host)
         vl.setContentsMargins(0, 0, 0, 0)
         vl.setSpacing(6)
-        for idx, op in enumerate(ops, start=1):
+        for idx, op in enumerate(ops, 1):
             item = QLabel(f"{idx}. {op.desc}")
             item.setWordWrap(True)
             item.setStyleSheet(
@@ -150,7 +191,9 @@ class PropertiesDialog(ThemedDialog):
         if part is None:
             pt = format_pttype(disk.pttype)
             self.add_header(
-                f"Disk Properties - /dev/{disk.name}", disk.model or "Physical Storage Device"
+                f"Disk Properties - /dev/{disk.name}",
+                disk.model or "Physical Storage Device",
+                icon_key="disk",
             )
             rows = [
                 ("Device Path", disk.path),
@@ -168,7 +211,7 @@ class PropertiesDialog(ThemedDialog):
                 if part.is_unallocated
                 else f"Partition Properties - /dev/{part.name}"
             )
-            self.add_header(hdr_t, f"{lbl}On /dev/{disk.name}")
+            self.add_header(hdr_t, f"{lbl}On /dev/{disk.name}", icon_key="info")
             used_txt = format_bytes(part.fs_used) if part.fs_used is not None else "Unknown"
             free_txt = (
                 format_bytes(max(0, part.size - part.fs_used))

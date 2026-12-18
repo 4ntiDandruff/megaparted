@@ -1,12 +1,13 @@
-"""AOMEI-style grouped command ribbon toolbar (icon-above-label) and status banners."""
+"""AOMEI v10.10-v11.0 2-layer Royal Blue Header, 9 Category Popovers & Status Banners."""
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QPoint, Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QToolButton,
     QVBoxLayout,
@@ -16,17 +17,22 @@ from PyQt6.QtWidgets import (
 from megaparted import __version__
 from megaparted.core.tool_caps import ToolCapabilities, missing_tool_hint
 from megaparted.ui.icons import icon_size, make_icon, render_app_logo
-from megaparted.ui.theme import PALETTE
+from megaparted.ui.palette import PALETTE
+from megaparted.ui.ribbon_menus import CATEGORY_TABS, CategoryPopover, RibbonMenuButton
 
 
 class TopToolbar(QFrame):
-    """AOMEI Partition Assistant command bar with icon-above-label grouped tool buttons."""
+    """2-layer Royal Blue AOMEI Header (#2D54FF) + Action Ribbon (#2D66FF) with 9 popovers."""
 
     applyClicked = pyqtSignal()
     undoClicked = pyqtSignal()
     redoClicked = pyqtSignal()
     discardClicked = pyqtSignal()
     refreshClicked = pyqtSignal()
+    settingsClicked = pyqtSignal()
+    copyLogsClicked = pyqtSignal()
+    aboutClicked = pyqtSignal()
+    categoryActionTriggered = pyqtSignal(str)
     cloneClicked = pyqtSignal()
     recoverClicked = pyqtSignal()
     healthClicked = pyqtSignal()
@@ -37,128 +43,174 @@ class TopToolbar(QFrame):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("topToolbar")
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 8, 14, 8)
-        layout.setSpacing(10)
+        self.active_popover: CategoryPopover | None = None
+        self._active_cat: str | None = None
+        self._has_part = False
+        self.category_buttons: dict[str, RibbonMenuButton] = {}
 
-        # Clean compact brand mark
-        brand = QHBoxLayout()
-        brand.setSpacing(8)
-        logo = QLabel()
-        logo.setPixmap(render_app_logo(34))
-        brand.addWidget(logo)
-        btxt = QVBoxLayout()
-        btxt.setSpacing(0)
-        b_title = QLabel("MegaParted")
-        b_title.setStyleSheet("font-size: 15px; font-weight: 700; letter-spacing: -0.3px;")
-        b_sub = QLabel(f"Partition Assistant {__version__}")
-        b_sub.setStyleSheet(f"font-size: 12px; color: {PALETTE['text_muted']};")
-        btxt.addWidget(b_title)
-        btxt.addWidget(b_sub)
-        brand.addLayout(btxt)
-        layout.addLayout(brand)
-        layout.addSpacing(8)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        root.addWidget(self._build_title_strip())
+        root.addWidget(self._build_ribbon_strip())
 
-        # Primary CTA Apply button (prominent solid AOMEI blue)
-        self.btn_apply = self._tbtn("Apply", "apply", "#FFFFFF", "ribbonApplyBtn")
-        self.btn_apply.setToolTip("Commit all staged Pending Operations to disk (Ctrl+Return)")
-        self.btn_apply.clicked.connect(self.applyClicked.emit)
-        layout.addWidget(self.btn_apply)
-
-        # Group 1: Queue History
-        self.btn_undo = self._tbtn("Undo", "undo")
-        self.btn_undo.setToolTip("Undo last staged operation (Ctrl+Z)")
-        self.btn_redo = self._tbtn("Redo", "redo")
-        self.btn_redo.setToolTip("Redo staged operation (Ctrl+Y)")
-        self.btn_discard = self._tbtn("Discard", "discard")
-        self.btn_discard.setToolTip("Clear all pending operations")
-        self.btn_refresh = self._tbtn("Refresh", "refresh")
-        self.btn_refresh.setToolTip("Rescan all physical disks (F5)")
-        layout.addWidget(
-            self._group(
-                [
-                    (self.btn_undo, self.undoClicked),
-                    (self.btn_redo, self.redoClicked),
-                    (self.btn_discard, self.discardClicked),
-                    (self.btn_refresh, self.refreshClicked),
-                ]
-            )
-        )
-
-        # Group 2: Clone, Recovery & Windows Wizards
-        self.btn_clone = self._tbtn("Clone", "clone", PALETTE["text_secondary"])
-        self.btn_recover = self._tbtn("Recover", "recover", PALETTE["text_secondary"])
-        self.btn_wintools = self._tbtn("Win Tools", "windows", PALETTE["text_secondary"])
-        layout.addWidget(
-            self._group(
-                [
-                    (self.btn_clone, self.cloneClicked),
-                    (self.btn_recover, self.recoverClicked),
-                    (self.btn_wintools, self.winToolsClicked),
-                ]
-            )
-        )
-
-        # Group 3: Disk & FS Diagnostics
-        self.btn_health = self._tbtn("Health", "health", PALETTE["text_secondary"])
-        self.btn_surface = self._tbtn("Surface", "surface", PALETTE["text_secondary"])
-        self.btn_check = self._tbtn("Check FS", "check", PALETTE["text_secondary"])
-        layout.addWidget(
-            self._group(
-                [
-                    (self.btn_health, self.healthClicked),
-                    (self.btn_surface, self.surfaceClicked),
-                    (self.btn_check, self.checkClicked),
-                ]
-            )
-        )
-
-        layout.addStretch(1)
+        self.btn_clone = self.category_buttons["clone"]
+        self.btn_recover = self.category_buttons["recover"]
+        self.btn_wintools = self.category_buttons["tools"]
+        self.btn_health = self.btn_surface = self.btn_check = self.category_buttons["test"]
         self.update_state(pending_count=0, can_undo=False, can_redo=False, busy=False)
 
-    def _tbtn(
-        self,
-        text: str,
-        icon_name: str,
-        color: str = PALETTE["text_secondary"],
-        obj_name: str = "ribbonBtn",
-    ) -> QToolButton:
+    def _build_title_strip(self) -> QFrame:
+        strip = QFrame()
+        strip.setObjectName("aomeiTitleStrip")
+        strip.setFixedHeight(36)
+        hl = QHBoxLayout(strip)
+        hl.setContentsMargins(12, 3, 12, 3)
+        hl.setSpacing(8)
+        logo = QLabel()
+        logo.setPixmap(render_app_logo(22))
+        title = QLabel(f"MegaParted Partition Assistant  v{__version__}")
+        title.setStyleSheet("color: #FFFFFF; font-size: 13px; font-weight: 700;")
+        hl.addWidget(logo)
+        hl.addWidget(title)
+        hl.addStretch(1)
+
+        self.btn_refresh = self._icon_btn("titleUtilBtn", "refresh", 16, "Reload disks (F5)")
+        self.btn_refresh.clicked.connect(self.refreshClicked.emit)
+        hl.addWidget(self.btn_refresh)
+
+        self.btn_menu = self._icon_btn("titleUtilBtn", "menu", 16, "Menu (Settings, Logs, About)")
+        self.hamburger_menu = QMenu(self)
+        for text, sig in (
+            ("Reload Disks (F5)", self.refreshClicked),
+            ("Settings...", self.settingsClicked),
+            ("Copy Logs", self.copyLogsClicked),
+        ):
+            self.hamburger_menu.addAction(text).triggered.connect(sig.emit)  # type: ignore[union-attr]
+        self.hamburger_menu.addSeparator()
+        self.hamburger_menu.addAction("About MegaParted").triggered.connect(  # type: ignore[union-attr]
+            self.aboutClicked.emit
+        )
+        self.btn_menu.clicked.connect(
+            lambda: self.hamburger_menu.exec(
+                self.btn_menu.mapToGlobal(QPoint(0, self.btn_menu.height() + 2))
+            )
+        )
+        hl.addWidget(self.btn_menu)
+        return strip
+
+    def _build_ribbon_strip(self) -> QFrame:
+        strip = QFrame()
+        strip.setObjectName("aomeiRibbonStrip")
+        strip.setFixedHeight(58)
+        hl = QHBoxLayout(strip)
+        hl.setContentsMargins(12, 4, 12, 5)
+        hl.setSpacing(4)
+
+        apply_host = QWidget()
+        apply_host.setFixedSize(98, 48)
+        self.btn_apply = QToolButton(apply_host)
+        self.btn_apply.setObjectName("ribbonApplyBtn")
+        self.btn_apply.setText("Apply")
+        self.btn_apply.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        self.btn_apply.setIcon(make_icon("apply", "#FFFFFF", 18))
+        self.btn_apply.setIconSize(icon_size(18))
+        self.btn_apply.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_apply.setGeometry(0, 1, 90, 46)
+        self.btn_apply.setToolTip("Commit all staged Pending Operations (Ctrl+Return)")
+        self.btn_apply.clicked.connect(self.applyClicked.emit)
+
+        self.badge_apply = QLabel("0", apply_host)
+        self.badge_apply.setObjectName("applyBadge")
+        self.badge_apply.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.badge_apply.setFixedHeight(18)
+        self.badge_apply.setMinimumWidth(18)
+        self.badge_apply.move(74, 0)
+        self.badge_apply.hide()
+        hl.addWidget(apply_host)
+
+        self.btn_undo = self._icon_btn("ribbonMiniBtn", "undo", 18, "Undo last op (Ctrl+Z)")
+        self.btn_redo = self._icon_btn("ribbonMiniBtn", "redo", 18, "Redo op (Ctrl+Y)")
+        self.btn_discard = self._icon_btn("ribbonMiniBtn", "discard", 18, "Discard pending ops")
+        for b, s in ((self.btn_undo, self.undoClicked), (self.btn_redo, self.redoClicked),
+                     (self.btn_discard, self.discardClicked)):
+            b.clicked.connect(s.emit)
+            hl.addWidget(b)
+
+        sep = QFrame()
+        sep.setObjectName("ribbonSep")
+        sep.setFixedSize(1, 34)
+        hl.addSpacing(4)
+        hl.addWidget(sep)
+        hl.addSpacing(4)
+
+        for key, label, ic in CATEGORY_TABS:
+            btn = RibbonMenuButton(key, label, ic)
+            btn.clicked.connect(lambda _c=False, k=key: self.open_category_popover(k))
+            self.category_buttons[key] = btn
+            hl.addWidget(btn)
+        hl.addStretch(1)
+        return strip
+
+    def _icon_btn(self, obj_name: str, icon_name: str, px: int, tip: str) -> QToolButton:
         btn = QToolButton()
         btn.setObjectName(obj_name)
-        btn.setText(text)
-        btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-        btn.setIcon(make_icon(icon_name, color, 20))
-        btn.setIconSize(icon_size(20))
+        btn.setIcon(make_icon(icon_name, "#FFFFFF", px))
+        btn.setIconSize(icon_size(px))
+        btn.setToolTip(tip)
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         return btn
 
-    def _group(self, pairs: list[tuple[QToolButton, pyqtSignal]]) -> QFrame:
-        frame = QFrame()
-        frame.setObjectName("ribbonGroup")
-        hl = QHBoxLayout(frame)
-        hl.setContentsMargins(4, 2, 4, 2)
-        hl.setSpacing(2)
-        for btn, sig in pairs:
-            btn.clicked.connect(sig.emit)
-            hl.addWidget(btn)
-        return frame
+    def close_popovers(self) -> None:
+        """Close any open category dropdown popover cleanly."""
+        if self.active_popover is not None:
+            self.active_popover.hide()
+            self.active_popover = None
+        if self._active_cat and self._active_cat in self.category_buttons:
+            self.category_buttons[self._active_cat].set_active(False)
+        self._active_cat = None
+
+    def open_category_popover(self, category_key: str) -> None:
+        """Open the flat matte dropdown popover anchored under the given category tab."""
+        prev = self._active_cat
+        self.close_popovers()
+        if prev == category_key:
+            return
+        btn = self.category_buttons.get(category_key)
+        if btn is None or not btn.isEnabled():
+            return
+        btn.set_active(True)
+        self._active_cat = category_key
+        pop = CategoryPopover(category_key, self)
+        pop.actionSelected.connect(self.categoryActionTriggered.emit)
+        pop.closed.connect(lambda k=category_key: self._on_popover_closed(k))
+        self.active_popover = pop
+        pop.move(btn.mapToGlobal(QPoint(0, btn.height() + 2)))
+        pop.show()
+
+    def _on_popover_closed(self, category_key: str) -> None:
+        if category_key in self.category_buttons:
+            self.category_buttons[category_key].set_active(False)
+        if self._active_cat == category_key:
+            self._active_cat = None
+            self.active_popover = None
 
     def update_state(
-        self,
-        pending_count: int,
-        can_undo: bool,
-        can_redo: bool,
-        busy: bool,
-        has_disk: bool = False,
-        has_part: bool = False,
-        caps: ToolCapabilities | None = None,
+        self, pending_count: int, can_undo: bool, can_redo: bool, busy: bool,
+        has_disk: bool = False, has_part: bool = False, caps: ToolCapabilities | None = None,
     ) -> None:
-        """Synchronize ribbon button labels, icons, tooltips, and enabled states."""
+        """Synchronize Apply badge, history buttons, and 9 category tab states."""
+        self._has_part = has_part
         has_ops = not busy and pending_count > 0
         self.btn_apply.setText(f"Apply ({pending_count})" if pending_count else "Apply")
         self.btn_apply.setEnabled(has_ops)
-        apply_ic_col = "#FFFFFF" if has_ops else PALETTE["text_disabled"]
-        self.btn_apply.setIcon(make_icon("apply", apply_ic_col, 20))
+        self.btn_apply.setProperty("active", has_ops)
+        if st := self.btn_apply.style():
+            st.unpolish(self.btn_apply)
+            st.polish(self.btn_apply)
+        self.badge_apply.setText(str(pending_count))
+        self.badge_apply.adjustSize()
+        self.badge_apply.setVisible(pending_count > 0)
 
         self.btn_undo.setEnabled(not busy and can_undo)
         self.btn_redo.setEnabled(not busy and can_redo)
@@ -168,23 +220,28 @@ class TopToolbar(QFrame):
         can_clone = caps.has_clone if caps else True
         can_rec = caps.testdisk if caps else True
         can_win = caps.has_windows_tools if caps else True
-        self.btn_clone.setEnabled(not busy and has_disk and can_clone)
-        self.btn_clone.setToolTip(
-            "Clone selected Disk or Partition" if can_clone else missing_tool_hint("ddrescue")
+        cb = self.category_buttons
+        cb["clone"].setEnabled(not busy and has_disk and can_clone)
+        cb["clone"].setToolTip(
+            "Migrate OS, Clone Disk & Partition" if can_clone else missing_tool_hint("ddrescue")
         )
-        self.btn_recover.setEnabled(not busy and has_disk and can_rec)
-        self.btn_recover.setToolTip(
-            "Scan and recover lost partitions" if can_rec else missing_tool_hint("testdisk")
+        cb["convert"].setEnabled(not busy and has_disk)
+        cb["free_up"].setEnabled(not busy)
+        cb["recover"].setEnabled(not busy and has_disk and can_rec)
+        cb["recover"].setToolTip(
+            "Partition, Data & Boot Recovery" if can_rec else missing_tool_hint("testdisk")
         )
-        self.btn_health.setEnabled(not busy and has_disk)
-        self.btn_surface.setEnabled(not busy and has_disk)
-        self.btn_check.setEnabled(not busy and has_part)
-        self.btn_wintools.setEnabled(not busy and can_win)
-        self.btn_wintools.setToolTip(
-            "UEFI Boot Manager, Windows Password Reset, BitLocker"
-            if can_win
-            else missing_tool_hint("efibootmgr")
+        cb["wipe"].setEnabled(not busy)
+        cb["test"].setEnabled(not busy and has_disk)
+        cb["tools"].setEnabled(not busy and can_win)
+        cb["tools"].setToolTip(
+            "Bootable Media, Extend, BitLocker, UEFI, Readiness, Users"
+            if can_win else missing_tool_hint("efibootmgr")
         )
+        cb["virtual_disk"].setEnabled(not busy)
+        cb["backup"].setEnabled(not busy and has_disk)
+        if busy:
+            self.close_popovers()
 
 
 class StatusBannerArea(QWidget):
@@ -195,53 +252,48 @@ class StatusBannerArea(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setContentsMargins(10, 6, 10, 0)
         lay.setSpacing(6)
-
-        self.priv_banner = QFrame()
-        self.priv_banner.setObjectName("warnBanner")
-        pb_l = QHBoxLayout(self.priv_banner)
-        pb_l.setContentsMargins(12, 8, 12, 8)
-        self.lbl_priv = QLabel("")
-        self.lbl_priv.setStyleSheet(f"color: {PALETTE['danger']}; font-weight: 600;")
-        self.lbl_priv.setWordWrap(True)
-        self.btn_pkexec = QPushButton("Relaunch as Root (pkexec)")
-        self.btn_pkexec.setObjectName("dangerBtn")
-        self.btn_pkexec.setMinimumHeight(40)
+        self.priv_banner, self.lbl_priv, self.btn_pkexec = self._mk_banner(
+            "warnBanner", PALETTE["danger"], "Relaunch as Root (pkexec)", "dangerBtn", 36
+        )
         self.btn_pkexec.clicked.connect(self.pkexecRequested.emit)
-        pb_l.addWidget(self.lbl_priv, 1)
-        pb_l.addWidget(self.btn_pkexec)
-        self.priv_banner.hide()
+        self.notice_banner, self.lbl_notice, btn_dis = self._mk_banner(
+            "infoBanner", PALETTE["accent"], "Dismiss", "", 32
+        )
+        btn_dis.clicked.connect(self.notice_banner.hide)
         lay.addWidget(self.priv_banner)
-
-        self.notice_banner = QFrame()
-        self.notice_banner.setObjectName("infoBanner")
-        nb_l = QHBoxLayout(self.notice_banner)
-        nb_l.setContentsMargins(12, 8, 12, 8)
-        self.lbl_notice = QLabel("")
-        self.lbl_notice.setWordWrap(True)
-        btn_dismiss = QPushButton("Dismiss")
-        btn_dismiss.setMinimumHeight(34)
-        btn_dismiss.clicked.connect(self.notice_banner.hide)
-        nb_l.addWidget(self.lbl_notice, 1)
-        nb_l.addWidget(btn_dismiss)
-        self.notice_banner.hide()
         lay.addWidget(self.notice_banner)
 
+    def _mk_banner(
+        self, obj: str, col: str, btn_txt: str, btn_obj: str, btn_h: int
+    ) -> tuple[QFrame, QLabel, QPushButton]:
+        fr = QFrame()
+        fr.setObjectName(obj)
+        hl = QHBoxLayout(fr)
+        hl.setContentsMargins(12, 6, 12, 6)
+        lbl = QLabel("")
+        lbl.setStyleSheet(f"color: {col}; font-weight: 600;")
+        lbl.setWordWrap(True)
+        btn = QPushButton(btn_txt)
+        if btn_obj:
+            btn.setObjectName(btn_obj)
+        btn.setMinimumHeight(btn_h)
+        hl.addWidget(lbl, 1)
+        hl.addWidget(btn)
+        fr.hide()
+        return fr, lbl, btn
+
     def set_privilege_warning(self, msg: str) -> None:
-        if msg:
-            self.lbl_priv.setText(msg)
-            self.priv_banner.show()
-        else:
-            self.priv_banner.hide()
+        self.lbl_priv.setText(msg)
+        self.priv_banner.setVisible(bool(msg))
 
     def show_notice(self, msg: str, is_error: bool = False) -> None:
         self.notice_banner.setObjectName("warnBanner" if is_error else "infoBanner")
         col = PALETTE["danger"] if is_error else PALETTE["accent"]
         self.lbl_notice.setStyleSheet(f"color: {col}; font-weight: 600;")
         self.lbl_notice.setText(msg)
-        st = self.notice_banner.style()
-        if st is not None:
+        if st := self.notice_banner.style():
             st.unpolish(self.notice_banner)
             st.polish(self.notice_banner)
         self.notice_banner.show()
