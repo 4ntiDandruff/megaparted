@@ -1,4 +1,4 @@
-# RUNBOOK: MegaParted v0.4.0
+# RUNBOOK: MegaParted v0.5.0
 
 ## Pagar Merah Insiden (Baca Dulu Sebelum Tindakan)
 1. **DILARANG** memutus daya, mencabut USB, atau menghentikan paksa proses `sfdisk --move-data`, `resize2fs`, `ntfsresize`, `sgdisk`, atau `parted` saat fase tulis `Apply`.
@@ -30,6 +30,7 @@
   Lepas mount NTFS (`_mnt_`) lebih dulu, baru layer raw (`_raw_`), lalu hapus direktori `/tmp/mp_bl_*`.
 
 ## Rollback Cepat
+- Kembali ke rilis `v0.4.0`: `git checkout v0.4.0`
 - Kembali ke rilis Milestone 1 (`v0.3.0`): `git checkout v0.3.0`
 - Kembali ke rilis single-drive (`v0.2.1`): `git checkout v0.2.1`
 - Kembali ke arsip monolit awal: `git checkout v0.1.0-legacy`

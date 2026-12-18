@@ -1,12 +1,12 @@
-# BRIEF: MegaParted v0.4.0
+# BRIEF: MegaParted v0.5.0
 
 ## Masalah Nyata & Pengguna
 - **Pengguna**: Teknisi perangkat keras laptop & ponsel pada workstation Linux desktop (X11/Wayland) di meja servis.
 - **Masalah**: Kebutuhan pengelola partisi dan alat servis storage lengkap bergaya AOMEI Partition Assistant (multi-disk overview, simulasi staging virtual, geometri penuh, konversi MBR <-> GPT, diagnostik S.M.A.R.T./Surface Test, kloning tahan bad-sector, pemulihan partisi terhapus, serta utilitas servis Windows) secara 100% native Linux tanpa webview dan tanpa risiko menimpa disk OS aktif.
 
-## Lingkup Aktual (In Scope - v0.4.0)
+## Lingkup Aktual (In Scope - v0.5.0)
 - **Antarmuka 3 Zona Gaya AOMEI (Full English, Light Mode Solid Matte 100% Borderless)**:
-  - Top Toolbar (`Apply`, `Undo`, `Redo`, `Discard`, `Refresh`, `Clone`, `Recover`, `Health`, `Surface`, `Check`, `Win Tools`), Left Contextual Sidebar + `Pending Operations`, Right Split (Tree/List Volume Table + Stacked Multi-Disk Map + Right-Click Context Menu).
+  - Top Toolbar (`Apply`, `Undo`, `Redo`, `Discard`, `Refresh`, `Clone`, `Recover`, `Win Tools`, `Health`, `Surface`, `Check FS`), Left Contextual Sidebar + `Pending Operations`, Right Split (Volume Table + usage bar + Stacked Multi-Disk Map + Right-Click Context Menu), Status Bar, visual ruler + drag bar di dialog ukuran dengan toggle satuan terpadu `GB`/`MB` (`.000`), serta ikon Solid Matte native.
 - **Virtual Staging Engine**: simulasi murni antrean berantai (`virt:<disk>:<seq>`) + `Undo`/`Redo`/`Discard` + resolusi otomatis saat `Apply`.
 - **Operasi Partisi & Tabel (Terkunci 100% dari Disk OS)**: Wipe & Init (`GPT`/`MBR`/`Raw` + zero-fill 10 MiB), Create, Delete, Format & Label (`EXT2/3/4`, `NTFS`, `FAT32`, `exFAT`, `BTRFS`, `linux-swap`), `Resize/Move` (`sfdisk --move-data --move-use-fsync`), `Split`, `Merge` (Unallocated & 2 partisi data), `Allocate Free Space`, `Change Flags`, cek 4K alignment, `Convert MBR <-> GPT` (`sgdisk`).
 - **Diagnostik Read-Only (Diizinkan pada Disk OS)**: `Disk Health (S.M.A.R.T.)`, `Check Partition` read-only/repair, dan `Surface Test` read-only (`badblocks`, grid 200 blok + Cancel aman).
@@ -23,4 +23,4 @@
 
 ## Batasan Keras
 - Runtime: Linux x86_64, Python 3.10+ (teruji Python 3.14.4), `python3-pyqt6` (Qt 6.10.2 `Fusion`), utilitas inti Linux + paket opsional ringan (`gddrescue`, `partclone`, `testdisk`, `chntpw`, `dislocker`, `efibootmgr`).
-- Kualitas & Resource: seluruh berkas kode `<300` baris, `VmRSS` terukur `82.0 MB`, `0` warning stderr, lolos `102` tes otomatis.
+- Kualitas & Resource: seluruh berkas kode `<300` baris, `VmRSS` terukur `72.9 MB`, `0` warning stderr, lolos `108` tes otomatis (102 unit/UI + 6 loopback E2E).

@@ -3,6 +3,25 @@
 Semua perubahan penting pada proyek ini dicatat dalam berkas ini.
 Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mematuhi [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-19
+
+### Added
+- Toggle satuan terpadu `GB`/`MB` (`megaparted/ui/unit_controls.py`: `SmartSizeSpinBox`, `UnitToggle`), pemformatan pemisah ribuan titik (`.000`) dan desimal koma gaya Indonesia, dukungan tombol titik numpad, serta snapping drag 1 GB pada mode `GB`.
+- Ruler visual proporsional dan drag bar interaktif pada seluruh dialog ukuran (`Resize/Move`, `Create`, `Split`, `Allocate Free Space`) melalui `resize_slider.py` dan `split_slider.py`.
+- Ikon aplikasi Solid Matte MegaParted (`megaparted/ui/svg/megaparted.svg` & `megaparted.png`) pada window icon, top toolbar, dan launcher desktop.
+- Status bar khusus (`status_bar.py`), delegasi usage bar (`table_delegates.py`), serta tambahan tes regresi dan E2E (`tests/test_audit_regressions.py`, `tests/test_loopback_v04_e2e.py`) hingga total 108 tes otomatis.
+
+### Changed
+- Antarmuka 3 zona AOMEI diselaraskan menyeluruh: ribbon toolbar (`Check FS`), sidebar kontekstual, peta partisi bebas distorsi skala (`partition_bar.py`), kartu S.M.A.R.T., serta konsistensi warna semantik, input, dan footer di seluruh dialog.
+- Docstring `megaparted/ui/__init__.py`, `README.md`, `docs/BRIEF.md`, dan `docs/RUNBOOK.md` disinkronkan ke `v0.5.0` berdasarkan pengukuran runtime aktual.
+
+### Fixed
+- Hardening cleanup `QThread` saat dialog ditutup (`dialogs_base.py`, `dialogs_clone.py`, `dialogs_diag.py`, `dialogs_recovery.py`, `dialogs_windows.py`), batas endpoint `SmartSizeSpinBox` mode `GB`, lantai ukuran minimum filesystem pada `Split`, race condition refresh `UEFI Boot Manager` (`tab_uefi.py`), locale `LC_ALL=C` pada `badblocks`, dan penutupan pipe FD di `clone_stream.py`.
+- Hardening pengecekan partisi termount untuk SAM/BTRFS/NTFS (`ops_windows.py`, `ops_diagnostics.py`), validasi batas `Allocate`, penjaga ruang bebas `Merge`, blokir no-op `Resize`, dan regenerasi UUID NTFS pasca-kloning (`ops_clone.py`).
+
+### Removed
+- Helper tak terpakai `make_mb_spinbox()` beserta import yatim `QLocale`/`QSpinBox` di `dialogs_base.py`, entri ikon yatim `"tools"` di `icons.py`, dan parameter mati `status_text` pada `TopToolbar.update_state()`.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

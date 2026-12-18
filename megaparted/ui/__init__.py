@@ -1,1 +1,1 @@
-"""PyQt6 100% borderless OLED dark desktop interface."""
+"""PyQt6 100% borderless solid matte AOMEI desktop interface."""
