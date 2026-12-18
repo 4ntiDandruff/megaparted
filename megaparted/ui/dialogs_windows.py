@@ -43,7 +43,7 @@ class WindowsToolsDialog(ThemedDialog):
         caps: ToolCapabilities,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__("Windows Servicing Tools", width=680, parent=parent)
+        super().__init__("Windows Servicing Tools", width=740, parent=parent)
         self._disks = all_disks
         self._caps = caps
         self._worker: AsyncTaskWorker | None = None

@@ -12,7 +12,7 @@ from megaparted import __version__
 from megaparted.core.errors import DiskEngineError
 from megaparted.core.models import DiskInfo, OpResult, PartitionInfo, QueuedOp
 from megaparted.core.safety import build_pkexec_relaunch_argv
-from megaparted.core.tool_caps import ToolCapabilities, probe_capabilities
+from megaparted.core.tool_caps import probe_capabilities
 from megaparted.ui.action_sidebar import ActionSidebar
 from megaparted.ui.context_menu import build_context_menu
 from megaparted.ui.dialogs_base import ConfirmApplyDialog
@@ -40,15 +40,13 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"MegaParted {__version__} - Partition Assistant")
         self.resize(1300, 790)
         self.setMinimumSize(1020, 620)
-        app = QApplication.instance()
-        if isinstance(app, QApplication) and not app.styleSheet():
+        if isinstance(app := QApplication.instance(), QApplication) and not app.styleSheet():
             app.setStyleSheet(build_stylesheet())
 
         self._scanner_fn, self._sudo_check_fn, self._op_executor = (
             scanner_fn, sudo_check_fn, op_executor
         )
-        self.caps: ToolCapabilities = probe_capabilities()
-        self.staging = StagingController()
+        self.caps, self.staging = probe_capabilities(), StagingController()
         self._selected_disk: str | None = None
         self._selected_part: PartitionInfo | None = None
         self._priv_ok, self._busy = True, False
@@ -70,12 +68,9 @@ class MainWindow(QMainWindow):
         self.toolbar = TopToolbar()
         tb = self.toolbar
         for sig, slot in (
-            (tb.applyClicked, self.apply_queue),
-            (tb.undoClicked, self.undo_staging),
-            (tb.redoClicked, self.redo_staging),
-            (tb.discardClicked, self.discard_staging),
-            (tb.refreshClicked, self.start_scan),
-            (tb.cloneClicked, self._handle_toolbar_clone),
+            (tb.applyClicked, self.apply_queue), (tb.undoClicked, self.undo_staging),
+            (tb.redoClicked, self.redo_staging), (tb.discardClicked, self.discard_staging),
+            (tb.refreshClicked, self.start_scan), (tb.cloneClicked, self._handle_toolbar_clone),
             (tb.recoverClicked, lambda: self.handle_action("recover_part")),
             (tb.winToolsClicked, lambda: self.handle_action("win_tools")),
             (tb.healthClicked, lambda: self.handle_action("smart_health")),
@@ -90,17 +85,17 @@ class MainWindow(QMainWindow):
         root.addWidget(self.banners)
 
         hs, vs = QSplitter(Qt.Orientation.Horizontal), QSplitter(Qt.Orientation.Vertical)
-        self.sidebar = ActionSidebar()
-        self.sidebar.actionTriggered.connect(self.handle_action)
-        self.sidebar.removeOpRequested.connect(self.remove_queued_op)
-        self.sidebar.undoDeleteRequested.connect(self.undo_remove_op)
+        self.sidebar = sb = ActionSidebar()
+        sb.actionTriggered.connect(self.handle_action)
+        sb.removeOpRequested.connect(self.remove_queued_op)
+        sb.undoDeleteRequested.connect(self.undo_remove_op)
         self.volume_table, self.disk_map = VolumeTableWidget(), StackedDiskMapWidget()
-        for view in (self.volume_table, self.disk_map):
-            view.selectionChanged.connect(self._on_selection_changed)
-            view.contextMenuRequested.connect(self._show_context_menu)
-            vs.addWidget(view)
+        for v in (self.volume_table, self.disk_map):
+            v.selectionChanged.connect(self._on_selection_changed)
+            v.contextMenuRequested.connect(self._show_context_menu)
+            vs.addWidget(v)
         vs.setSizes([360, 320])
-        hs.addWidget(self.sidebar)
+        hs.addWidget(sb)
         hs.addWidget(vs)
         hs.setSizes([270, 990])
         root.addWidget(hs, 1)
@@ -113,7 +108,6 @@ class MainWindow(QMainWindow):
             self.banners.show_notice(f"Failed to launch pkexec: {exc}", True)
 
     def load_disks(self, disks: list[DiskInfo], priv_msg: str = "") -> None:
-        """Load freshly scanned physical disks and recompute virtual preview."""
         self.staging.set_real_disks(disks)
         self._priv_ok = not bool(priv_msg)
         self.banners.set_privilege_warning(priv_msg)
@@ -123,7 +117,6 @@ class MainWindow(QMainWindow):
         self.toolbar.lbl_status.setText(f"{len(disks)} disk(s) detected")
 
     def start_scan(self) -> None:
-        """Launch asynchronous ScanWorker to refresh physical hardware layout."""
         if self._busy:
             return
         self._busy = True
@@ -136,10 +129,9 @@ class MainWindow(QMainWindow):
             kw["scanner_fn"] = self._scanner_fn
         if self._sudo_check_fn:
             kw["sudo_check_fn"] = self._sudo_check_fn
-        sw = ScanWorker(**kw)  # type: ignore[arg-type]
+        self._scan_worker = sw = ScanWorker(**kw)  # type: ignore[arg-type]
         sw.scanFinished.connect(self._on_scan_finished)
         sw.scanFailed.connect(self._on_scan_failed)
-        self._scan_worker = sw
         sw.start()
 
     def _on_scan_finished(self, disks: list[DiskInfo], priv_msg: str) -> None:
@@ -156,10 +148,9 @@ class MainWindow(QMainWindow):
         if disk is None or self._selected_part is None:
             return disk, None
         sp = self._selected_part
+        key = (sp.is_unallocated, sp.start_b, sp.name)
         for seg in disk.layout:
-            if (seg.is_unallocated, seg.start_b, seg.name) == (
-                sp.is_unallocated, sp.start_b, sp.name
-            ):
+            if (seg.is_unallocated, seg.start_b, seg.name) == key:
                 return disk, seg
         return disk, None
 
@@ -173,11 +164,10 @@ class MainWindow(QMainWindow):
 
     def _sync_all_views(self) -> None:
         disk, part = self._find_selected()
-        self._selected_disk = disk.name if disk else None
-        self._selected_part = part
+        self._selected_disk, self._selected_part = (disk.name if disk else None), part
         sim = self.staging.sim_disks
-        self.volume_table.set_disks(sim, self._selected_disk, self._selected_part)
-        self.disk_map.set_disks(sim, self._selected_disk, self._selected_part)
+        self.volume_table.set_disks(sim, self._selected_disk, part)
+        self.disk_map.set_disks(sim, self._selected_disk, part)
         self.sidebar.set_context(disk, part, self._priv_ok, self._busy, self.caps)
         self.sidebar.set_queue(self.staging.pending_ops, self._busy)
         self._update_toolbar(disk, part)
@@ -193,10 +183,9 @@ class MainWindow(QMainWindow):
     def _show_context_menu(self, disk_name: str, part: PartitionInfo | None, pos: QPoint) -> None:
         self._on_selection_changed(disk_name, part)
         d, m = self._find_selected()
-        menu = build_context_menu(
+        build_context_menu(
             self, d, m, self._priv_ok, self._busy, self.handle_action, self.caps
-        )
-        menu.exec(pos)
+        ).exec(pos)
 
     def enqueue_op(self, op: QueuedOp) -> bool:
         try:
@@ -225,28 +214,26 @@ class MainWindow(QMainWindow):
         if self._busy:
             return
         try:
-            removed = self.staging.remove_op(op_id)
+            rem = self.staging.remove_op(op_id)
         except DiskEngineError as exc:
             self.banners.show_notice(f"Cannot remove op (dependent steps): {exc.message}", True)
             return
-        if removed is not None:
-            self.sidebar.show_undo_banner(removed.desc)
+        if rem:
+            self.sidebar.show_undo_banner(rem.desc)
             self._sync_all_views()
 
     def undo_remove_op(self) -> None:
-        if self._busy:
-            return
         try:
-            if self.staging.undo_remove():
+            if not self._busy and self.staging.undo_remove():
                 self._sync_all_views()
         except DiskEngineError as exc:
             self.banners.show_notice(str(exc), True)
 
     def _handle_toolbar_clone(self) -> None:
-        disk, part = self._find_selected()
-        if part is not None and not part.is_unallocated and not part.is_virtual:
+        d, p = self._find_selected()
+        if p and not p.is_unallocated and not p.is_virtual:
             self.handle_action("clone_part")
-        elif disk is not None:
+        elif d:
             self.handle_action("clone_disk")
 
     def handle_action(self, action_key: str) -> None:
@@ -265,7 +252,7 @@ class MainWindow(QMainWindow):
         op, msg = prompt_staged_action(self, action_key, disk, part, self.staging.pending_ops)
         if msg:
             self.banners.show_notice(msg, True)
-        elif op is not None:
+        elif op:
             self.enqueue_op(op)
 
     def apply_queue(
@@ -274,40 +261,32 @@ class MainWindow(QMainWindow):
         if not self.staging.pending_ops or self._busy:
             return
         if show_modal:
-            res_code = ConfirmApplyDialog(self.staging.pending_ops, self).exec()
-            if res_code != QDialog.DialogCode.Accepted:
+            ok = ConfirmApplyDialog(self.staging.pending_ops, self).exec()
+            if ok != QDialog.DialogCode.Accepted:
                 return
         self._busy = True
         self._sync_all_views()
+        exec_fn = executor if executor is not None else self._op_executor
         d = ExecutionProgressDialog(len(self.staging.pending_ops), self)
-        w = QueueWorker(
-            self.staging.pending_ops,
-            executor=executor if executor is not None else self._op_executor,
-            parent=self,
-        )
+        w = QueueWorker(self.staging.pending_ops, executor=exec_fn, parent=self)
         self._progress_dlg, self._queue_worker = d, w
-        d.cancelRequested.connect(w.request_cancel)
-        w.stepStarted.connect(d.on_step_started)
-        w.stepCancelAllowed.connect(d.set_cancel_allowed)
-        w.logLine.connect(d.append_log)
-        w.stepFinished.connect(d.on_step_finished)
-        w.queueFinished.connect(self._on_queue_finished)
+        d.attach_worker(w, self._on_queue_finished)
         w.start()
         if show_modal:
             d.exec()
 
     def _on_queue_finished(self, results: list[OpResult]) -> None:
-        if self._progress_dlg is not None:
+        if self._progress_dlg:
             self._progress_dlg.on_queue_finished(results)
         self._busy = False
         self.staging.clear_after_apply()
-        failed = [r for r in results if r.status == "failed"]
+        fail = next((r for r in results if r.status == "failed"), None)
         msg = (
-            f"Apply stopped with error [{failed[0].error_code}]: {failed[0].message}"
-            if failed
+            f"Apply stopped [{fail.error_code}]: {fail.message}"
+            if fail
             else f"Applied {len(results)} operation(s) successfully."
         )
-        self.banners.show_notice(msg, bool(failed))
+        self.banners.show_notice(msg, fail is not None)
         self.start_scan()
 
     def closeEvent(self, event) -> None:

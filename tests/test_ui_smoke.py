@@ -164,3 +164,49 @@ def test_all_v03_dialogs_construct_cleanly() -> None:
     title, specs = compute_actions(usb, gap, True, False)
     assert title == "UNALLOCATED SPACE"
     assert any(s.key == "create" and s.enabled for s in specs)
+
+
+@pytest.mark.usefixtures("qt_app")
+def test_v04_dialogs_and_dynamic_tool_capabilities_gating() -> None:
+    from megaparted.core.tool_caps import ToolCapabilities
+    from megaparted.ui.dialogs_clone import CloneDiskDialog, ClonePartitionDialog
+    from megaparted.ui.dialogs_recovery import PartitionRecoveryDialog
+    from megaparted.ui.dialogs_windows import WindowsToolsDialog
+
+    disks = _sample_disks()
+    full_caps = ToolCapabilities(
+        ddrescue=True,
+        partclone_bins=(("ext4", "/usr/sbin/partclone.ext4"),),
+        testdisk=True,
+        efibootmgr=False,
+        chntpw=True,
+        dislocker=True,
+    )
+    empty_caps = ToolCapabilities()
+
+    win = MainWindow(auto_scan=False)
+    win.caps = empty_caps
+    win.load_disks(disks)
+    win._on_selection_changed("nvme0n1", None)
+    assert win.toolbar.btn_clone.isEnabled() is False
+    assert win.toolbar.btn_recover.isEnabled() is False
+    assert win.toolbar.btn_wintools.isEnabled() is False
+    assert win.sidebar.get_action_button("clone_disk").isEnabled() is False  # type: ignore[union-attr]
+
+    # When tools present, OS disk allows Clone Disk as Source (read-only) while locking Wipe
+    win.caps = full_caps
+    win._on_selection_changed("nvme0n1", None)
+    assert win.sidebar.get_action_button("clone_disk").isEnabled() is True  # type: ignore[union-attr]
+    assert win.sidebar.get_action_button("wipe_init").isEnabled() is False  # type: ignore[union-attr]
+    win.close()
+
+    usb = disks[1]
+    usb_p1 = usb.layout[0]
+    for dlg in (
+        CloneDiskDialog(disks[0], disks),
+        ClonePartitionDialog(usb_p1, disks, full_caps),
+        PartitionRecoveryDialog(usb),
+        WindowsToolsDialog(disks, full_caps),
+    ):
+        assert dlg.windowTitle()
+        dlg.close()

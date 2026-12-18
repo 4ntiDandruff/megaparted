@@ -59,8 +59,10 @@ class UefiBootTab(QWidget):
         self.tree.setHeaderLabels(["Boot ID", "Label", "Status", "Device / EFI Path"])
         hdr = self.tree.header()
         assert hdr is not None
-        for col in (0, 1, 2):
-            hdr.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        hdr.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        hdr.resizeSection(1, 230)
+        hdr.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         hdr.setStretchLastSection(True)
         lay.addWidget(self.tree)
 

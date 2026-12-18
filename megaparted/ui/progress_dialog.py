@@ -117,3 +117,12 @@ class ExecutionProgressDialog(ThemedDialog):
     def reject(self) -> None:
         if self._done:
             super().reject()
+
+    def attach_worker(self, worker, on_finished) -> None:
+        """Bind QueueWorker lifecycle signals to this progress dialog."""
+        self.cancelRequested.connect(worker.request_cancel)
+        worker.stepStarted.connect(self.on_step_started)
+        worker.stepCancelAllowed.connect(self.set_cancel_allowed)
+        worker.logLine.connect(self.append_log)
+        worker.stepFinished.connect(self.on_step_finished)
+        worker.queueFinished.connect(on_finished)
