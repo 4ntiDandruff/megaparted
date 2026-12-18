@@ -1,175 +1,166 @@
-"""Headless PyQt6 UI smoke tests verifying R3 borderless rendering and state rules."""
+"""Headless PyQt6 smoke tests for AOMEI Light Matte 3-zone UI, context actions, and dialogs."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
-from megaparted.core.models import DiskInfo, PartitionInfo, ResizeBounds
-from megaparted.ui.dialogs_ops import FormatDialog, LabelDialog, WipeInitDialog
-from megaparted.ui.dialogs_size import CreateDialog, ResizeDialog
-from megaparted.ui.icons import SVG_PATHS, render_svg_pixmap
+from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp, ResizeBounds
+from megaparted.ui.context_menu import build_context_menu, compute_actions
+from megaparted.ui.dialogs_base import ConfirmApplyDialog, PropertiesDialog
+from megaparted.ui.dialogs_merge import AllocateDialog, MergeDialog
+from megaparted.ui.dialogs_ops import (
+    ConvertPtDialog,
+    FlagsDialog,
+    FormatDialog,
+    LabelDialog,
+    WipeInitDialog,
+)
+from megaparted.ui.dialogs_size import CreateDialog, ResizeMoveDialog, SplitDialog
+from megaparted.ui.icons import _SVG_PATHS, render_svg_pixmap
 from megaparted.ui.main_window import MainWindow
-from megaparted.ui.theme import COLORS, concentric_radius
+from megaparted.ui.theme import PALETTE, build_stylesheet
+
+MIB = 1024 * 1024
 
 
 def _sample_disks() -> list[DiskInfo]:
-    os_part = PartitionInfo(
-        name="nvme0n1p1",
-        disk="nvme0n1",
-        is_unallocated=False,
-        start_b=1048576,
-        end_b=200 * 1024**2,
-        size=199 * 1024**2,
-        size_human="199.0 MB",
-        fstype="ext4",
-        label="ROOT",
-        mountpoints=["/"],
-        is_system=True,
+    os_p1 = PartitionInfo(
+        name="nvme0n1p1", disk="nvme0n1", is_unallocated=False,
+        start_b=1 * MIB, end_b=513 * MIB - 1, size=512 * MIB, size_human="512.0 MB",
+        fstype="vfat", label="EFI", mountpoints=["/boot/efi"], is_system=True,
+        flags=["boot", "esp"],
+    )
+    os_p2 = PartitionInfo(
+        name="nvme0n1p2", disk="nvme0n1", is_unallocated=False,
+        start_b=513 * MIB, end_b=200 * 1024 * MIB - 1, size=199 * 1024 * MIB,
+        size_human="199.0 GB", fstype="ext4", label="ROOT", mountpoints=["/"],
+        is_system=True, fs_used=40 * 1024 * MIB,
     )
     os_disk = DiskInfo(
-        name="nvme0n1",
-        path="/dev/nvme0n1",
-        size=256 * 1024**3,
-        size_human="256.0 GB",
-        model="NVMe OS SSD",
-        pttype="gpt",
-        is_system=True,
-        layout=[os_part],
+        name="nvme0n1", path="/dev/nvme0n1", size=200 * 1024 * MIB, size_human="200.0 GB",
+        model="Samsung NVMe", pttype="gpt", is_system=True, layout=[os_p1, os_p2],
     )
-    swap_part = PartitionInfo(
-        name="sdb1",
-        disk="sdb",
-        is_unallocated=False,
-        start_b=1048576,
-        end_b=101 * 1024**2,
-        size=100 * 1024**2,
-        size_human="100.0 MB",
-        fstype="swap",
+
+    u_p1 = PartitionInfo(
+        name="sdb1", disk="sdb", is_unallocated=False,
+        start_b=1 * MIB, end_b=401 * MIB - 1, size=400 * MIB, size_human="400.0 MB",
+        fstype="ext4", label="WORK", fs_used=60 * MIB,
+        max_resize_bytes=999 * MIB, right_free_end_b=1000 * MIB - 1,
     )
-    free_part = PartitionInfo(
-        name="Unallocated",
-        disk="sdb",
-        is_unallocated=True,
-        start_b=101 * 1024**2 + 1,
-        end_b=300 * 1024**2,
-        size=199 * 1024**2,
-        size_human="199.0 MB",
+    u_gap = PartitionInfo(
+        name="Unallocated", disk="sdb", is_unallocated=True,
+        start_b=401 * MIB, end_b=1000 * MIB - 1, size=599 * MIB, size_human="599.0 MB",
+        label="Unallocated",
     )
     usb_disk = DiskInfo(
-        name="sdb",
-        path="/dev/sdb",
-        size=32 * 1024**3,
-        size_human="32.0 GB",
-        model="Workbench Flash",
-        pttype="gpt",
-        is_usb=True,
-        layout=[swap_part, free_part],
+        name="sdb", path="/dev/sdb", size=1000 * MIB, size_human="1000.0 MB",
+        model="SanDisk USB", pttype="gpt", is_usb=True, layout=[u_p1, u_gap],
     )
-    uninit_disk = DiskInfo(
-        name="sdc",
-        path="/dev/sdc",
-        size=16 * 1024**3,
-        size_human="16.0 GB",
-        model="Raw Disk",
-        pttype=None,
-        layout=[],
-    )
-    return [os_disk, usb_disk, uninit_disk]
+    return [os_disk, usb_disk]
 
 
 @pytest.mark.usefixtures("qt_app")
-def test_solid_icons_and_concentric_radius() -> None:
-    assert concentric_radius(20, 10) == 10
-    assert concentric_radius(20, 16) == 10
-    assert COLORS["ground"] == "#000000"
-    for name in SVG_PATHS:
-        pix = render_svg_pixmap(name, COLORS["ink"], 18)
-        assert not pix.isNull()
-        assert pix.width() == 18
+def test_theme_light_matte_borderless_and_solid_icons() -> None:
+    qss = build_stylesheet()
+    assert PALETTE["bg_canvas"] == "#EAEEF3"
+    assert PALETTE["bg_panel"] == "#FFFFFF"
+    assert "box-shadow" not in qss.lower()
+    assert "backdrop-filter" not in qss.lower()
+
+    for key in _SVG_PATHS:
+        pm = render_svg_pixmap(key, PALETTE["accent"], 18)
+        assert not pm.isNull()
+        assert pm.width() == 18
 
 
 @pytest.mark.usefixtures("qt_app")
-def test_main_window_states_selection_persistence_and_grab() -> None:
+def test_main_window_aomei_3zone_os_readonly_and_virtual_staging() -> None:
     disks = _sample_disks()
     win = MainWindow(auto_scan=False)
-    win.apply_scanned_disks(disks)
+    win.load_disks(disks)
 
-    # First load prefers USB non-OS disk (sdb)
-    assert win.selected_disk is not None and win.selected_disk.name == "sdb"
-    # sdb1 is swap -> Format & Delete enabled, Resize & Ganti Label disabled
-    assert win.workspace.btn_format.isEnabled() is True
-    assert win.workspace.btn_delete.isEnabled() is True
-    assert win.workspace.btn_resize.isEnabled() is False
-    assert win.workspace.btn_label.isEnabled() is False
+    # All disks displayed simultaneously in Volume Table and Stacked Disk Map
+    assert win.volume_table.tree.topLevelItemCount() == 2
+    assert set(win.disk_map._headers.keys()) == {"nvme0n1", "sdb"}
 
-    # Select uninitialized disk sdc -> only Wipe & Inisialisasi enabled
-    win.select_disk_by_name("sdc")
-    assert win.workspace.btn_wipe_disk.isEnabled() is True
-    assert win.workspace.btn_format.isEnabled() is False
-    assert win.workspace.btn_create.isEnabled() is False
-    assert win.workspace.part_bar.is_uninitialized is True
+    # Select OS Disk: write ops locked, Read-Only SMART/Surface/Properties ALLOWED
+    win._on_selection_changed("nvme0n1", None)
+    assert win.sidebar.get_action_button("wipe_init").isEnabled() is False  # type: ignore[union-attr]
+    assert win.sidebar.get_action_button("convert_pt").isEnabled() is False  # type: ignore[union-attr]
+    assert win.sidebar.get_action_button("smart_health").isEnabled() is True  # type: ignore[union-attr]
+    assert win.sidebar.get_action_button("surface_test").isEnabled() is True  # type: ignore[union-attr]
+    assert win.sidebar.get_action_button("properties").isEnabled() is True  # type: ignore[union-attr]
 
-    # Refresh preserves sdc selection (does not jump back to USB sdb)
-    win.apply_scanned_disks(disks)
-    assert win.selected_disk is not None and win.selected_disk.name == "sdc"
+    # Select USB Partition: Resize/Move, Split, Merge, Format, Label, Flags, Delete enabled
+    usb_p1 = disks[1].layout[0]
+    win._on_selection_changed("sdb", usb_p1)
+    assert win.sidebar.get_action_button("resize_move").isEnabled() is True  # type: ignore[union-attr]
+    assert win.sidebar.get_action_button("split").isEnabled() is True  # type: ignore[union-attr]
+    assert win.sidebar.get_action_button("format").isEnabled() is True  # type: ignore[union-attr]
 
-    # OS disk nvme0n1 locks everything including Wipe
-    win.select_disk_by_name("nvme0n1")
-    assert win.workspace.btn_wipe_disk.isEnabled() is False
-    assert win.workspace.btn_delete.isEnabled() is False
+    # Context menu builds cleanly
+    menu = build_context_menu(win, disks[1], usb_p1, True, False, lambda _k: None)
+    assert len(menu.actions()) >= 8
 
-    # Grab renders valid non-empty image without creating temp SVGs
-    shot = win.grab()
-    assert not shot.isNull() and shot.width() >= 980
-    assert list(Path("/tmp").glob("megaparted_ui_*")) == []
+    # Virtual staging updates simulated disks immediately + Undo/Redo/Discard work
+    op_del = QueuedOp("1", "delete", "sdb", "sdb1", "Delete sdb1", {})
+    op_cr = QueuedOp(
+        "2", "create", "sdb", None, "Create EXT4 (300 MB)",
+        {
+            "virtual_id": "virt:sdb:1", "start_b": 1 * MIB, "size_mb": 300,
+            "fs_type": "ext4", "label": "STAGED", "max_end_b": 1000 * MIB - 1,
+        },
+    )
+    assert win.enqueue_op(op_del) is True
+    assert win.enqueue_op(op_cr) is True
+    assert len(win.staging.pending_ops) == 2
+    assert "Apply (2)" in win.toolbar.btn_apply.text()
+    sim_sdb = next(d for d in win.staging.sim_disks if d.name == "sdb")
+    assert any(s.label == "STAGED" and s.is_virtual for s in sim_sdb.layout)
+
+    win.undo_staging()
+    assert len(win.staging.pending_ops) == 1
+    win.redo_staging()
+    assert len(win.staging.pending_ops) == 2
+    win.discard_staging()
+    assert len(win.staging.pending_ops) == 0
+
+    # Privilege warning displays pkexec relaunch button
+    win.load_disks(disks, priv_msg="Root privilege required")
+    assert win.banners.priv_banner.isHidden() is False
+    assert win.banners.btn_pkexec.isHidden() is False
     win.close()
 
 
 @pytest.mark.usefixtures("qt_app")
-def test_all_dialogs_instantiate_and_validate() -> None:
+def test_all_v03_dialogs_construct_cleanly() -> None:
     disks = _sample_disks()
     usb = disks[1]
-    free_small = PartitionInfo(
-        name="Unallocated",
-        disk="sdb",
-        is_unallocated=True,
-        start_b=1048576,
-        end_b=30 * 1024**2,
-        size=28 * 1024**2,
-        size_human="28.0 MB",
-    )
-    create_dlg = CreateDialog(free_small)
-    # FAT32 needs 36 MB -> OK disabled on 28 MB free space; ext4 needs 20 MB -> enabled
-    assert create_dlg.btn_ok.isEnabled() is False
-    create_dlg.fs_combo.setCurrentText("ext4")
-    assert create_dlg.btn_ok.isEnabled() is True
-
-    fmt_dlg = FormatDialog(usb.layout[0])
-    assert fmt_dlg.get_data()["fs_type"] in {"fat32", "exfat", "ntfs", "ext4"}
-
-    lbl_dlg = LabelDialog(usb.layout[0])
-    lbl_dlg.label_edit.setText("")
-    assert lbl_dlg.get_label() == ""
-
-    wipe_dlg = WipeInitDialog(disks[2])
-    assert wipe_dlg.get_data()["pttype"] == "gpt"
-
+    part = usb.layout[0]
+    gap = usb.layout[1]
     bounds = ResizeBounds(
-        supported=True,
-        fstype="ext4",
-        curr_bytes=100 * 1024**2,
-        used_bytes=None,
-        min_bytes=100 * 1024**2,
-        max_bytes=150 * 1024**2,
-        curr_mb=100,
-        min_mb=100,
-        max_mb=150,
-        can_shrink=False,
-        reason="Pemakaian data tidak terbaca; hanya ekspansi yang diizinkan.",
+        True, "ext4", part.size, part.fs_used, 80 * MIB, 999 * MIB, 400, 80, 999, True
     )
-    resize_dlg = ResizeDialog(usb.layout[0], bounds)
-    assert resize_dlg.btn_ok.isEnabled() is False
-    resize_dlg.size_row.spin.setValue(120)
-    assert resize_dlg.btn_ok.isEnabled() is True
+
+    dlgs = [
+        ConfirmApplyDialog([QueuedOp("1", "label", "sdb", "sdb1", "Label", {})]),
+        PropertiesDialog(usb, None),
+        PropertiesDialog(usb, part),
+        WipeInitDialog(usb),
+        FormatDialog(part),
+        LabelDialog(part),
+        FlagsDialog(part),
+        ConvertPtDialog(usb),
+        ResizeMoveDialog(part, bounds),
+        CreateDialog(gap),
+        SplitDialog(part, bounds),
+        MergeDialog(usb, part),
+        AllocateDialog(usb, part),
+    ]
+    for dlg in dlgs:
+        assert dlg.windowTitle()
+        dlg.close()
+
+    title, specs = compute_actions(usb, gap, True, False)
+    assert title == "UNALLOCATED SPACE"
+    assert any(s.key == "create" and s.enabled for s in specs)

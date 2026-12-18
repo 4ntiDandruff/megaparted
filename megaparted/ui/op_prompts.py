@@ -9,6 +9,12 @@ from PyQt6.QtWidgets import QDialog, QWidget
 from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
 from megaparted.core.scanner import MIB, get_resize_bounds
 from megaparted.core.virtual_engine import next_virtual_id
+from megaparted.ui.dialogs_base import PropertiesDialog
+from megaparted.ui.dialogs_diag import (
+    CheckPartitionDialog,
+    SmartHealthDialog,
+    SurfaceTestDialog,
+)
 from megaparted.ui.dialogs_merge import AllocateDialog, MergeDialog
 from megaparted.ui.dialogs_ops import (
     ConvertPtDialog,
@@ -224,3 +230,22 @@ def prompt_staged_action(
         )
 
     return None, ""
+
+
+def run_immediate_action(
+    parent: QWidget, action_key: str, disk: DiskInfo, part: PartitionInfo | None
+) -> bool:
+    """Execute read-only/immediate dialog actions; return True if handled."""
+    if action_key == "properties":
+        PropertiesDialog(disk, part, parent).exec()
+        return True
+    if action_key == "smart_health":
+        SmartHealthDialog(disk, parent).exec()
+        return True
+    if action_key == "surface_test":
+        SurfaceTestDialog(disk, parent).exec()
+        return True
+    if action_key == "check_fs" and part is not None and not part.is_unallocated:
+        CheckPartitionDialog(disk, part, parent).exec()
+        return True
+    return False

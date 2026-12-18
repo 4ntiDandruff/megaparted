@@ -115,6 +115,8 @@ class StackedDiskMapWidget(QFrame):
             it = self._vbox.takeAt(0)
             w = it.widget()
             if w is not None:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
         self._headers.clear()
         self._bars.clear()

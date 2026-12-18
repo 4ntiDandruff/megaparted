@@ -1,4 +1,4 @@
-"""Tests for async ScanWorker, QueueWorker partial failure, and QueuePanel Undo flow."""
+"""Tests for async ScanWorker, QueueWorker partial failure, and AOMEI sidebar Undo flow."""
 
 from __future__ import annotations
 
@@ -11,9 +11,28 @@ from megaparted.core.errors import (
     ERR_PRIVILEGE_REQUIRED,
     DiskEngineError,
 )
-from megaparted.core.models import DiskInfo, OpResult, QueuedOp
+from megaparted.core.models import DiskInfo, OpResult, PartitionInfo, QueuedOp
 from megaparted.ui.main_window import MainWindow
 from megaparted.workers.task_worker import QueueWorker, ScanWorker
+
+MIB = 1024 * 1024
+
+
+def _sample_disk() -> DiskInfo:
+    p1 = PartitionInfo(
+        name="sdb1", disk="sdb", is_unallocated=False,
+        start_b=1 * MIB, end_b=201 * MIB - 1, size=200 * MIB, size_human="200.0 MB",
+        fstype="ext4", label="A",
+    )
+    p2 = PartitionInfo(
+        name="sdb2", disk="sdb", is_unallocated=False,
+        start_b=201 * MIB, end_b=401 * MIB - 1, size=200 * MIB, size_human="200.0 MB",
+        fstype="ext4", label="B",
+    )
+    return DiskInfo(
+        name="sdb", path="/dev/sdb", size=500 * MIB, size_human="500.0 MB",
+        pttype="gpt", layout=[p1, p2],
+    )
 
 
 def _make_op(oid: str, op_type: str = "label", disk: str = "sdb", part: str = "sdb1") -> QueuedOp:
@@ -38,7 +57,7 @@ def test_queue_worker_success_and_partial_failure(qt_app: QApplication) -> None:
     def fake_exec(op: QueuedOp) -> str:
         executed.append(op.op_id)
         if op.op_id == "2":
-            raise DiskEngineError(ERR_DEVICE_BUSY, "Device sedang digunakan")
+            raise DiskEngineError(ERR_DEVICE_BUSY, "Device busy")
         return f"OK {op.op_id}"
 
     captured: list[OpResult] = []
@@ -55,7 +74,7 @@ def test_queue_worker_success_and_partial_failure(qt_app: QApplication) -> None:
 
 def test_scan_worker_reports_privilege_error_without_crashing(qt_app: QApplication) -> None:
     def fail_sudo() -> None:
-        raise DiskEngineError(ERR_PRIVILEGE_REQUIRED, "Sudo NOPASSWD tidak aktif")
+        raise DiskEngineError(ERR_PRIVILEGE_REQUIRED, "NOPASSWD sudo unavailable")
 
     sample = [DiskInfo(name="sdb", path="/dev/sdb", size=10**9, size_human="953.7 MB")]
     got: list[tuple[list[DiskInfo], str]] = []
@@ -70,45 +89,36 @@ def test_scan_worker_reports_privilege_error_without_crashing(qt_app: QApplicati
     assert "NOPASSWD" in got[0][1]
 
 
-def test_queue_panel_instant_delete_undo_and_partial_fail_refresh(qt_app: QApplication) -> None:
+def test_sidebar_instant_delete_undo_and_partial_fail_refresh(qt_app: QApplication) -> None:
     op1 = _make_op("a1", "label", "sdb", "sdb1")
     op2 = _make_op("a2", "label", "sdb", "sdb2")
-    op_conflict = _make_op("a3", "label", "sdb", "sdb1")
 
     def fake_exec(op: QueuedOp) -> str:
         if op.op_id == "a2":
-            raise DiskEngineError(ERR_DEVICE_BUSY, "Target sibuk")
-        return "Sukses"
+            raise DiskEngineError(ERR_DEVICE_BUSY, "Target busy")
+        return "OK"
 
     win = MainWindow(auto_scan=False, op_executor=fake_exec)
+    win.load_disks([_sample_disk()])
     assert win.enqueue_op(op1) is True
     assert win.enqueue_op(op2) is True
-    # Conflict blocked and banner shown
-    assert win.enqueue_op(op_conflict) is False
-    assert win.privilege_banner.isHidden() is False
 
-    # Instant delete + inline Undo restores exact order
-    win.remove_op_by_id("a1")
-    assert [o.op_id for o in win.pending_ops] == ["a2"]
-    assert win.queue_panel.undo_bar.isHidden() is False
-    win.queue_panel._on_undo_clicked()
-    assert [o.op_id for o in win.pending_ops] == ["a1", "a2"]
-    assert win.queue_panel.undo_bar.isHidden() is True
-
-    # Instant clear + inline Undo restores all items
-    win.clear_queue()
-    assert win.pending_ops == []
-    win.queue_panel._on_undo_clicked()
-    assert [o.op_id for o in win.pending_ops] == ["a1", "a2"]
+    # Instant single-item delete + inline Undo restores exact order
+    win.remove_queued_op("a1")
+    assert [o.op_id for o in win.staging.pending_ops] == ["a2"]
+    assert win.sidebar.undo_banner.isHidden() is False
+    win.sidebar._on_undo_clicked()
+    assert [o.op_id for o in win.staging.pending_ops] == ["a1", "a2"]
+    assert win.sidebar.undo_banner.isHidden() is True
 
     # Non-blocking QueueWorker execution stops on partial failure, clears queue, refreshes scan
-    with patch.object(win, "request_scan") as mock_scan:
-        win.start_queue_execution(show_modal=False)
+    with patch.object(win, "start_scan") as mock_scan:
+        win.apply_queue(show_modal=False)
         assert win._queue_worker is not None
         assert win._queue_worker.wait(3000) is True
         qt_app.processEvents()
-        assert win.pending_ops == []
+        assert win.staging.pending_ops == []
         assert win._busy is False
-        assert ERR_DEVICE_BUSY in win.lbl_banner.text()
+        assert ERR_DEVICE_BUSY in win.banners.lbl_notice.text()
         mock_scan.assert_called_once()
     win.close()

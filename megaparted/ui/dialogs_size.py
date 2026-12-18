@@ -27,18 +27,12 @@ class _RangePreviewBar(QWidget):
 
     def __init__(self, fstype: str | None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._fstype = fstype
-        self._total = 100
-        self._before = 0
-        self._size = 100
-        self._used = 0
+        self._fstype, self._total, self._before, self._size, self._used = fstype, 100, 0, 100, 0
         self.setMinimumHeight(42)
 
     def set_metrics(self, total: int, before: int, size: int, used: int = 0) -> None:
-        self._total = max(1, total)
-        self._before = max(0, before)
-        self._size = max(1, size)
-        self._used = max(0, used)
+        self._total, self._before = max(1, total), max(0, before)
+        self._size, self._used = max(1, size), max(0, used)
         self.update()
 
     def paintEvent(self, _event: QPaintEvent) -> None:
@@ -194,17 +188,17 @@ class CreateDialog(ThemedDialog):
     def __init__(self, gap: PartitionInfo, parent: QWidget | None = None) -> None:
         super().__init__("Create Partition", width=480, parent=parent)
         safe_start = max(MIB, gap.start_b)
-        self._max_mb = max(20, (gap.end_b - safe_start + 1) // MIB)
+        usable_bytes = max(0, gap.end_b - safe_start + 1)
+        self._max_mb = usable_bytes // MIB
         self.add_header(
             f"Create Partition on /dev/{gap.disk}",
-            f"Available free space: {format_bytes(gap.end_b - safe_start + 1)} ({self._max_mb} MB)",
+            f"Available free space: {format_bytes(usable_bytes)} ({self._max_mb} MB)",
         )
 
         self.body.addWidget(QLabel("File System"))
         self.combo_fs = QComboBox()
         for text, code in FORMAT_FS_CHOICES:
-            if MIN_CREATE_MB.get(code, 20) <= self._max_mb:
-                self.combo_fs.addItem(text, code)
+            self.combo_fs.addItem(text, code)
         self.body.addWidget(self.combo_fs)
 
         self.body.addWidget(QLabel("Partition Size (MB)"))
@@ -222,15 +216,18 @@ class CreateDialog(ThemedDialog):
         self.combo_fs.currentIndexChanged.connect(self._sync_min)
         self.spin_mb.valueChanged.connect(self.slider.setValue)
         self.slider.valueChanged.connect(self.spin_mb.setValue)
+        self.btn_ok = self.add_footer("OK", "Cancel")
         self._sync_min()
         self.spin_mb.setValue(self._max_mb)
-        self.add_footer("OK", "Cancel")
 
     def _sync_min(self) -> None:
         fs = str(self.combo_fs.currentData() or "ext4")
-        lo = min(self._max_mb, MIN_CREATE_MB.get(fs, 20))
-        self.spin_mb.setRange(lo, self._max_mb)
-        self.slider.setRange(lo, self._max_mb)
+        min_req = MIN_CREATE_MB.get(fs, 20)
+        enough = self._max_mb >= min_req
+        lo, hi = (min_req, self._max_mb) if enough else (0, 0)
+        self.spin_mb.setRange(lo, hi)
+        self.slider.setRange(lo, hi)
+        self.btn_ok.setEnabled(enough)
 
     def values(self) -> tuple[int, str, str]:
         """Return (size_mb, fs_type, label)."""

@@ -272,4 +272,22 @@ QCheckBox::indicator {{
 QCheckBox::indicator:checked {{
     background-color: {p["accent"]};
 }}
+QSlider::groove:horizontal {{
+    height: 6px;
+    background: {p["bg_hover"]};
+    border-radius: 3px;
+    border: none;
+}}
+QSlider::sub-page:horizontal {{
+    background: {p["accent"]};
+    border-radius: 3px;
+}}
+QSlider::handle:horizontal {{
+    background: {p["accent"]};
+    width: 18px;
+    height: 18px;
+    margin: -6px 0;
+    border-radius: 9px;
+    border: none;
+}}
 """

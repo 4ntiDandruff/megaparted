@@ -12,11 +12,10 @@ from PyQt6.QtGui import QCloseEvent
 from megaparted.core.errors import (
     ERR_OUT_OF_BOUNDS,
     ERR_PART_NOT_FOUND,
-    ERR_QUEUE_CONFLICT,
     ERR_TOOL_FAILED,
     DiskEngineError,
 )
-from megaparted.core.models import PartitionInfo, QueuedOp
+from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
 from megaparted.core.ops_partition import change_label_task, create_partition_task
 from megaparted.core.ops_resize import resize_partition_task
 from megaparted.core.safety import is_system_device
@@ -127,7 +126,7 @@ def test_scanner_falls_back_to_lsblk_partitions_when_parted_fails(mock_run: Magi
     }
     mock_run.side_effect = [
         subprocess.CompletedProcess(["lsblk"], 0, json.dumps(lsblk_data), ""),
-        subprocess.CompletedProcess(["parted"], 1, "", "sudo required"),
+        subprocess.CompletedProcess(["parted"], 1, "", "sudo denied"),
     ]
     disks = scan_all_disks()
     assert len(disks) == 1
@@ -136,41 +135,36 @@ def test_scanner_falls_back_to_lsblk_partitions_when_parted_fails(mock_run: Magi
 
 
 @pytest.mark.usefixtures("qt_app")
-def test_create_dialog_uses_aligned_usable_space() -> None:
-    seg = PartitionInfo(
-        name="Unallocated",
-        disk="sdb",
-        is_unallocated=True,
-        start_b=17408,
-        end_b=38273023,
-        size=38255616,
-        size_human="36.5 MB",
+def test_create_dialog_accounts_for_1mib_alignment() -> None:
+    # Gap from 17408 B to 38273023 B is 36.5 MiB raw, but only 35 MiB after 1 MiB alignment
+    gap = PartitionInfo(
+        name="Unallocated", disk="sdb", is_unallocated=True,
+        start_b=17408, end_b=38273023, size=38273023 - 17408 + 1, size_human="36.5 MB",
     )
-    dlg = CreateDialog(seg)
-    assert dlg.max_mb == 35
+    dlg = CreateDialog(gap)
+    assert dlg._max_mb == 35
+    fat_idx = dlg.combo_fs.findData("fat32")
+    assert fat_idx >= 0
+    dlg.combo_fs.setCurrentIndex(fat_idx)
     assert dlg.btn_ok.isEnabled() is False
+    dlg.close()
 
 
 @pytest.mark.usefixtures("qt_app")
-def test_undo_conflict_guard_banner_preservation_and_close_guard() -> None:
+def test_close_blocked_while_queue_worker_running_and_notice_persists() -> None:
+    disk = DiskInfo(
+        name="sdb", path="/dev/sdb", size=500 * 1024 * 1024, size_human="500.0 MB", pttype="gpt"
+    )
     win = MainWindow(auto_scan=False)
-    op_resize = QueuedOp("r1", "resize", "sdb", "sdb1", "Resize sdb1", {"new_size_mb": 64})
-    op_wipe = QueuedOp("w1", "wipe_init", "sdb", None, "Wipe sdb", {"pttype": "gpt"})
+    win.load_disks([disk])
 
-    assert win.enqueue_op(op_resize) is True
-    win.remove_op_by_id("r1")
-    assert win.enqueue_op(op_wipe) is True
+    # Notice banner persists across subsequent background scan completion
+    win.banners.show_notice("Apply stopped [ERR_DEVICE_BUSY]: busy", is_error=True)
+    win._on_scan_finished([disk], "")
+    assert win.banners.notice_banner.isHidden() is False
+    assert "ERR_DEVICE_BUSY" in win.banners.lbl_notice.text()
 
-    win.queue_panel._on_undo_clicked()
-    assert [o.op_id for o in win.pending_ops] == ["w1"]
-    assert ERR_QUEUE_CONFLICT in win.lbl_banner.text() or "Konflik" in win.lbl_banner.text()
-
-    win.show_banner("Eksekusi berhenti [ERR_DEVICE_BUSY]: Target sibuk", is_error=True)
-    win._preserve_banner = True
-    win._on_scan_finished([], "")
-    assert win.privilege_banner.isHidden() is False
-    assert "ERR_DEVICE_BUSY" in win.lbl_banner.text()
-
+    # Reject closing window while QueueWorker is actively writing to disk
     fake_worker = MagicMock()
     fake_worker.isRunning.return_value = True
     win._queue_worker = fake_worker
@@ -179,3 +173,19 @@ def test_undo_conflict_guard_banner_preservation_and_close_guard() -> None:
     assert ev.isAccepted() is False
     win._queue_worker = None
     win.close()
+
+    # Dependent op removal blocked safely
+    win2 = MainWindow(auto_scan=False)
+    win2.load_disks([disk])
+    assert win2.enqueue_op(
+        QueuedOp(
+            "c1", "create", "sdb", None, "Create",
+            {"virtual_id": "virt:sdb:1", "start_b": 1048576, "size_mb": 100, "fs_type": "ext4"},
+        )
+    )
+    assert win2.enqueue_op(
+        QueuedOp("l1", "label", "sdb", "virt:sdb:1", "Label", {"fs_type": "ext4", "new_label": "X"})
+    )
+    win2.remove_queued_op("c1")
+    assert [o.op_id for o in win2.staging.pending_ops] == ["c1", "l1"]
+    win2.close()

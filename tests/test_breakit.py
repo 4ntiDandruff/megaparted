@@ -106,7 +106,7 @@ def test_boundary_sizes_and_wrong_disk_resize_rejected(
         assert exc.value.code == ERR_OUT_OF_BOUNDS
 
     with pytest.raises(DiskEngineError) as exc_fs:
-        format_partition_task("sdb1", "btrfs", "NO")
+        format_partition_task("sdb1", "zfs", "NO")
     assert exc_fs.value.code == ERR_UNSUPPORTED_FS
 
     with pytest.raises(DiskEngineError) as exc_pt:

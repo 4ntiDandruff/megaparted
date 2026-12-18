@@ -37,7 +37,7 @@ class AomeiPartitionBar(QWidget):
         segs = self._disk.layout
         if not segs:
             return []
-        w, h, gap, min_w = max(1, self.width()), max(1, self.height()), 4, 52
+        w, h, gap, min_w = max(1, self.width()), max(1, self.height()), 4, 76
         total_bytes = sum(max(1, s.size) for s in segs)
         usable_w = max(1, w - gap * (len(segs) - 1))
 
