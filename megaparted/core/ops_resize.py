@@ -34,10 +34,9 @@ from megaparted.core.scanner import (
 
 
 def _get_part_geometry_and_max_end(disk: str, part_num: str) -> tuple[int, int, int, int]:
-    res = subprocess.run(
+    res = _run_sub(
         ["sudo", "-n", "parted", "-m", "-s", f"/dev/{disk}", "unit", "B", "print", "free"],
-        capture_output=True,
-        text=True,
+        f"Gagal membaca geometri /dev/{disk}",
     )
     if res.returncode != 0:
         raise DiskEngineError(
@@ -59,34 +58,27 @@ def _get_part_geometry_and_max_end(disk: str, part_num: str) -> tuple[int, int, 
 
 def _measure_min_used_bytes(part_path: str, fs: str) -> int:
     if fs in {"ext2", "ext3", "ext4"}:
-        chk = subprocess.run(
-            ["sudo", "-n", "e2fsck", "-f", "-p", part_path], capture_output=True, text=True
-        )
+        chk = _run_sub(["sudo", "-n", "e2fsck", "-f", "-p", part_path], "e2fsck gagal")
         if chk.returncode not in (0, 1):
             raise DiskEngineError(
                 ERR_TOOL_FAILED,
                 f"e2fsck gagal sebelum shrink: {(chk.stderr or chk.stdout).strip()}",
             )
-        dump = subprocess.run(
-            ["sudo", "-n", "dumpe2fs", "-h", part_path], capture_output=True, text=True
-        )
+        dump = _run_sub(["sudo", "-n", "dumpe2fs", "-h", part_path], "dumpe2fs gagal")
         if dump.returncode != 0:
             raise DiskEngineError(ERR_TOOL_FAILED, f"dumpe2fs gagal: {dump.stderr.strip()}")
         bc, fb, block_size = parse_dumpe2fs_info(dump.stdout)
         used_by_blocks = max(0, (bc - fb) * block_size)
 
-        min_p = subprocess.run(
-            ["sudo", "-n", "resize2fs", "-P", part_path], capture_output=True, text=True
-        )
+        min_p = _run_sub(["sudo", "-n", "resize2fs", "-P", part_path], "resize2fs -P gagal")
         if min_p.returncode != 0:
             raise DiskEngineError(ERR_TOOL_FAILED, f"resize2fs -P gagal: {min_p.stderr.strip()}")
         min_blocks = parse_resize2fs_min_blocks(min_p.stdout + "\n" + min_p.stderr)
         return max(used_by_blocks, min_blocks * block_size)
 
-    ntfs_chk = subprocess.run(
+    ntfs_chk = _run_sub(
         ["sudo", "-n", "ntfsresize", "--info", "-n", "-f", "-P", part_path],
-        capture_output=True,
-        text=True,
+        "Pemeriksaan NTFS gagal",
     )
     if ntfs_chk.returncode != 0:
         raise DiskEngineError(
@@ -102,8 +94,17 @@ def _measure_min_used_bytes(part_path: str, fs: str) -> int:
     return int(match.group(1))
 
 
+def _run_sub(
+    argv: list[str], fail_msg: str, stdin_text: str | None = None
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(argv, input=stdin_text, capture_output=True, text=True)
+    except OSError as exc:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"{fail_msg}: {exc}") from exc
+
+
 def _run_fs_step(argv: list[str], fail_msg: str, stdin_text: str | None = None) -> None:
-    res = subprocess.run(argv, input=stdin_text, capture_output=True, text=True)
+    res = _run_sub(argv, fail_msg, stdin_text=stdin_text)
     if res.returncode != 0:
         detail = (res.stderr or res.stdout).strip()
         raise DiskEngineError(ERR_TOOL_FAILED, f"{fail_msg}: {detail}")
@@ -130,7 +131,11 @@ def resize_partition_task(disk: str, partition: str, new_size_mb: int) -> str:
 
     dev_path = f"/dev/{disk}"
     part_path = f"/dev/{partition}"
-    fs_res = subprocess.run(["lsblk", "-dno", "FSTYPE", part_path], capture_output=True, text=True)
+    fs_res = _run_sub(["lsblk", "-dno", "FSTYPE", part_path], "Gagal memeriksa partisi")
+    if fs_res.returncode != 0:
+        raise DiskEngineError(
+            ERR_PART_NOT_FOUND, f"Partisi /dev/{partition} tidak ditemukan pada sistem."
+        )
     fs = (fs_res.stdout.strip().splitlines()[0].strip() if fs_res.stdout.strip() else "").lower()
     if fs not in SUPPORTED_RESIZE_FS:
         raise DiskEngineError(

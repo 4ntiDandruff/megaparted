@@ -93,6 +93,13 @@ def parse_parted_free(stdout: str) -> list[dict[str, Any]]:
     return entries
 
 
+def _run_probe(argv: list[str]) -> subprocess.CompletedProcess[str] | None:
+    try:
+        return subprocess.run(argv, capture_output=True, text=True)
+    except OSError:
+        return None
+
+
 def probe_fs_used_bytes(
     part_name: str,
     fstype: str | None,
@@ -102,7 +109,9 @@ def probe_fs_used_bytes(
     validate_dev_name(part_name)
     for mp in mountpoints or []:
         if mp and mp != "[SWAP]":
-            r = subprocess.run(["df", "-B1", "--output=used", mp], capture_output=True, text=True)
+            r = _run_probe(["df", "-B1", "--output=used", mp])
+            if r is None:
+                continue
             lines = r.stdout.strip().splitlines() if r.returncode == 0 else []
             if len(lines) >= 2 and lines[1].strip().isdigit():
                 return int(lines[1].strip())
@@ -110,20 +119,16 @@ def probe_fs_used_bytes(
     fs = (fstype or "").lower()
     dev_path = f"/dev/{part_name}"
     if fs in {"ext2", "ext3", "ext4"}:
-        r = subprocess.run(
-            ["sudo", "-n", "dumpe2fs", "-h", dev_path], capture_output=True, text=True
-        )
-        if r.returncode == 0:
+        r = _run_probe(["sudo", "-n", "dumpe2fs", "-h", dev_path])
+        if r is not None and r.returncode == 0:
             try:
                 bc, fb, bs = parse_dumpe2fs_info(r.stdout)
                 return max(0, (bc - fb) * bs)
             except DiskEngineError:
                 return None
     if fs == "ntfs":
-        r = subprocess.run(
-            ["sudo", "-n", "ntfsinfo", "-m", dev_path], capture_output=True, text=True
-        )
-        if r.returncode == 0:
+        r = _run_probe(["sudo", "-n", "ntfsinfo", "-m", dev_path])
+        if r is not None and r.returncode == 0:
             try:
                 return parse_ntfsinfo_used(r.stdout)
             except DiskEngineError:
@@ -171,13 +176,11 @@ def _build_disk_layout(
 ) -> list[PartitionInfo]:
     if not pttype:
         return []
-    res = subprocess.run(
-        ["sudo", "-n", "parted", "-m", "-s", f"/dev/{disk_name}", "unit", "B", "print", "free"],
-        capture_output=True,
-        text=True,
+    res = _run_probe(
+        ["sudo", "-n", "parted", "-m", "-s", f"/dev/{disk_name}", "unit", "B", "print", "free"]
     )
     layout: list[PartitionInfo] = []
-    if res.returncode == 0:
+    if res is not None and res.returncode == 0:
         for entry in parse_parted_free(res.stdout):
             if entry["type"] == "free":
                 if entry["size_b"] >= MIB:
@@ -214,6 +217,23 @@ def _build_disk_layout(
                     fs_used=int(p_used) if p_used is not None else None,
                 )
             )
+    if not layout and part_map:
+        cursor = MIB
+        for child in part_map.values():
+            p_size = max(0, int(child.get("size") or 0))
+            mounts = [m for m in (child.get("mountpoints") or []) if m]
+            p_used = child.get("fsused")
+            layout.append(
+                PartitionInfo(
+                    name=child["name"], disk=disk_name, is_unallocated=False,
+                    start_b=cursor, end_b=cursor + max(p_size - 1, 0),
+                    size=p_size, size_human=format_bytes(p_size),
+                    fstype=child.get("fstype"), label=child.get("label"),
+                    mountpoints=mounts, is_system=any(m in SYSTEM_MOUNTPOINTS for m in mounts),
+                    fs_used=int(p_used) if p_used is not None else None,
+                )
+            )
+            cursor += p_size
     for idx, seg in enumerate(layout):
         if seg.is_unallocated:
             continue
@@ -233,7 +253,10 @@ def scan_all_disks(loop_devices: set[str] | None = None) -> list[DiskInfo]:
         "lsblk", "-J", "-b", "-o",
         "NAME,PATH,SIZE,FSUSED,MODEL,SERIAL,TRAN,TYPE,FSTYPE,LABEL,MOUNTPOINTS,RM,PTTYPE",
     ]
-    res = subprocess.run(cmd, capture_output=True, text=True)
+    try:
+        res = subprocess.run(cmd, capture_output=True, text=True)
+    except OSError as exc:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Gagal menjalankan lsblk: {exc}") from exc
     if res.returncode != 0:
         raise DiskEngineError(ERR_TOOL_FAILED, f"Gagal mengeksekusi lsblk: {res.stderr.strip()}")
     try:

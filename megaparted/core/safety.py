@@ -12,6 +12,7 @@ from megaparted.core.errors import (
     ERR_INVALID_DEVICE,
     ERR_PRIVILEGE_REQUIRED,
     ERR_SYSTEM_DISK_LOCKED,
+    ERR_TOOL_FAILED,
     DiskEngineError,
 )
 
@@ -19,6 +20,15 @@ SYSTEM_MOUNTPOINTS: frozenset[str] = frozenset({"/", "/boot", "/boot/efi", "[SWA
 DEV_NAME_RE = re.compile(r"\A[a-zA-Z0-9_-]+\Z")
 PART_DIGIT_RE = re.compile(r"\A(.+\d)p([1-9]\d*)\Z")
 PART_ALPHA_RE = re.compile(r"\A((?:sd|vd|hd|xvd)[a-z]+)([1-9]\d*)\Z")
+
+
+def _safe_run(argv: list[str], tool_desc: str) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(argv, capture_output=True, text=True)
+    except OSError as exc:
+        raise DiskEngineError(
+            ERR_TOOL_FAILED, f"Utilitas {tool_desc} tidak dapat dijalankan: {exc}"
+        ) from exc
 
 
 def validate_dev_name(name: str) -> None:
@@ -69,7 +79,7 @@ def sanitize_label(label: str, fs_type: str) -> str:
 
 def check_sudo_ready() -> None:
     """Verify non-interactive sudo works without blocking on a password prompt."""
-    res = subprocess.run(["sudo", "-n", "true"], capture_output=True, text=True)
+    res = _safe_run(["sudo", "-n", "true"], "sudo")
     if res.returncode != 0:
         raise DiskEngineError(
             ERR_PRIVILEGE_REQUIRED,
@@ -84,32 +94,42 @@ def has_system_mount(item: dict[str, Any]) -> bool:
     return any(has_system_mount(child) for child in (item.get("children") or []))
 
 
+def _collect_mountpoints(item: dict[str, Any], out: list[str]) -> None:
+    for mp in item.get("mountpoints") or []:
+        if isinstance(mp, str) and mp and mp not in out:
+            out.append(mp)
+    for child in item.get("children") or []:
+        _collect_mountpoints(child, out)
+
+
 def is_system_device(dev_name: str) -> bool:
-    """Return True if device or its parent physical disk hosts an active OS mountpoint."""
+    """Return True if device or its parent physical disk hosts an active OS mountpoint.
+
+    Fails closed (raises ERR_TOOL_FAILED) if lsblk cannot verify device mountpoints.
+    """
     validate_dev_name(dev_name)
     target = dev_name
 
-    pk_res = subprocess.run(
-        ["lsblk", "-dno", "PKNAME", f"/dev/{dev_name}"],
-        capture_output=True,
-        text=True,
-    )
+    pk_res = _safe_run(["lsblk", "-dno", "PKNAME", f"/dev/{dev_name}"], "lsblk")
     if pk_res.returncode == 0 and pk_res.stdout.strip():
         parent_name = pk_res.stdout.strip().splitlines()[0].strip()
         if DEV_NAME_RE.match(parent_name):
             target = parent_name
 
-    res = subprocess.run(
-        ["lsblk", "-J", "-o", "NAME,MOUNTPOINTS", f"/dev/{target}"],
-        capture_output=True,
-        text=True,
-    )
+    res = _safe_run(["lsblk", "-J", "-o", "NAME,MOUNTPOINTS", f"/dev/{target}"], "lsblk")
     if res.returncode != 0:
-        return False
+        detail = (res.stderr or res.stdout).strip()
+        raise DiskEngineError(
+            ERR_TOOL_FAILED,
+            f"Gagal memverifikasi status OS /dev/{target}: {detail}",
+        )
     try:
         data = json.loads(res.stdout)
-    except json.JSONDecodeError:
-        return False
+    except json.JSONDecodeError as exc:
+        raise DiskEngineError(
+            ERR_TOOL_FAILED,
+            f"Output verifikasi OS lsblk tidak valid untuk /dev/{target}.",
+        ) from exc
     return any(has_system_mount(blk) for blk in data.get("blockdevices", []))
 
 
@@ -124,35 +144,32 @@ def guard_not_system_device(dev_name: str) -> None:
 
 
 def unmount_device(dev_name: str) -> None:
-    """Recursively unmount all mounted targets under dev_name, deepest mountpoint first."""
+    """Recursively unmount all mounted paths (including spaces/bind mounts), deepest first."""
     validate_dev_name(dev_name)
-    res = subprocess.run(
-        ["lsblk", "-rn", "-o", "PATH,MOUNTPOINT", f"/dev/{dev_name}"],
-        capture_output=True,
-        text=True,
-    )
+    res = _safe_run(["lsblk", "-J", "-o", "PATH,MOUNTPOINTS", f"/dev/{dev_name}"], "lsblk")
     if res.returncode != 0:
         return
+    try:
+        blocks = json.loads(res.stdout).get("blockdevices", [])
+    except json.JSONDecodeError as exc:
+        raise DiskEngineError(
+            ERR_TOOL_FAILED, f"Output mountpoint lsblk tidak valid: {exc}"
+        ) from exc
 
     mountpoints: list[str] = []
-    for line in res.stdout.splitlines():
-        parts = line.strip().split(None, 1)
-        if len(parts) < 2:
-            continue
-        mp = parts[1].strip()
-        if not mp:
-            continue
+    for blk in blocks:
+        _collect_mountpoints(blk, mountpoints)
+
+    for mp in mountpoints:
         if mp in SYSTEM_MOUNTPOINTS:
             raise DiskEngineError(
                 ERR_SYSTEM_DISK_LOCKED,
                 f"DILARANG: Tidak boleh unmount mountpoint sistem {mp}.",
             )
-        if mp not in mountpoints:
-            mountpoints.append(mp)
 
     mountpoints.sort(key=lambda p: (p.count("/"), len(p)), reverse=True)
     for mp in mountpoints:
-        umount_res = subprocess.run(["sudo", "-n", "umount", mp], capture_output=True, text=True)
+        umount_res = _safe_run(["sudo", "-n", "umount", mp], "umount")
         if umount_res.returncode != 0:
             err_msg = (umount_res.stderr or umount_res.stdout).strip()
             raise DiskEngineError(ERR_DEVICE_BUSY, f"Gagal unmount {mp}: {err_msg}")
@@ -162,9 +179,5 @@ def reload_kernel_partition_table(disk: str) -> None:
     """Notify kernel and wait for udev device nodes to settle after partition edits."""
     validate_dev_name(disk)
     dev_path = f"/dev/{disk}"
-    subprocess.run(["sudo", "-n", "partprobe", dev_path], capture_output=True, text=True)
-    subprocess.run(
-        ["sudo", "-n", "udevadm", "settle", "--timeout=4"],
-        capture_output=True,
-        text=True,
-    )
+    _safe_run(["sudo", "-n", "partprobe", dev_path], "partprobe")
+    _safe_run(["sudo", "-n", "udevadm", "settle", "--timeout=4"], "udevadm")

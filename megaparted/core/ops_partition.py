@@ -38,7 +38,10 @@ MIN_CREATE_MB = {
 
 
 def _run_checked(argv: list[str], fail_prefix: str) -> subprocess.CompletedProcess[str]:
-    res = subprocess.run(argv, capture_output=True, text=True)
+    try:
+        res = subprocess.run(argv, capture_output=True, text=True)
+    except OSError as exc:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"{fail_prefix}: {exc}") from exc
     if res.returncode != 0:
         detail = (res.stderr or res.stdout).strip()
         raise DiskEngineError(ERR_TOOL_FAILED, f"{fail_prefix}: {detail}")
@@ -46,11 +49,14 @@ def _run_checked(argv: list[str], fail_prefix: str) -> subprocess.CompletedProce
 
 
 def _get_disk_pttype(disk: str) -> str | None:
-    res = subprocess.run(
-        ["lsblk", "-dno", "PTTYPE", f"/dev/{disk}"],
-        capture_output=True,
-        text=True,
-    )
+    try:
+        res = subprocess.run(
+            ["lsblk", "-dno", "PTTYPE", f"/dev/{disk}"],
+            capture_output=True,
+            text=True,
+        )
+    except OSError as exc:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Gagal membaca tabel partisi: {exc}") from exc
     if res.returncode != 0:
         return None
     raw = res.stdout.strip().splitlines()
@@ -153,7 +159,11 @@ def change_label_task(partition: str, fs_type: str, new_label: str) -> str:
     clean = sanitize_label(new_label, fs)
     dev_path = f"/dev/{partition}"
     if fs in {"fat32", "vfat"}:
-        cmd = ["sudo", "-n", "fatlabel", dev_path, clean]
+        cmd = (
+            ["sudo", "-n", "fatlabel", dev_path, clean]
+            if clean
+            else ["sudo", "-n", "fatlabel", "-r", dev_path]
+        )
     elif fs == "exfat":
         cmd = ["sudo", "-n", "exfatlabel", dev_path, clean]
     elif fs == "ntfs":
@@ -212,6 +222,10 @@ def create_partition_task(
             f"Disk /dev/{disk} belum memiliki tabel partisi GPT/MBR valid.",
         )
 
+    start_int = int(start_b)
+    if start_int < 0:
+        raise DiskEngineError(ERR_OUT_OF_BOUNDS, "Offset awal partisi tidak boleh negatif.")
+
     size_int = int(size_mb)
     if size_int < MIN_CREATE_MB[fs]:
         raise DiskEngineError(
@@ -225,8 +239,7 @@ def create_partition_task(
             ERR_OUT_OF_BOUNDS,
             "Tabel partisi MBR (msdos) mendukung maksimal 4 partisi primary.",
         )
-
-    safe_start_b = max(MIB, int(start_b))
+    safe_start_b = max(MIB, start_int)
     target_end_b = safe_start_b + (size_int * MIB) - 1
     if max_end_b is not None:
         if target_end_b > int(max_end_b) + MIB:
@@ -235,8 +248,13 @@ def create_partition_task(
                 "Ukuran partisi baru melebihi batas ruang bebas tersedia.",
             )
         target_end_b = min(target_end_b, int(max_end_b))
-    if target_end_b <= safe_start_b:
-        raise DiskEngineError(ERR_OUT_OF_BOUNDS, "Rentang offset ruang kosong tidak mencukupi.")
+    actual_bytes = target_end_b - safe_start_b + 1
+    if actual_bytes < MIN_CREATE_MB[fs] * MIB:
+        raise DiskEngineError(
+            ERR_OUT_OF_BOUNDS,
+            f"Ruang efektif ({actual_bytes // MIB} MB) di bawah minimum "
+            f"{fs.upper()} ({MIN_CREATE_MB[fs]} MB).",
+        )
 
     parted_fs = "fat32" if fs in {"fat32", "vfat"} else ("ntfs" if fs == "exfat" else fs)
     clean_label = sanitize_label(label, fs)

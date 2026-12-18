@@ -46,12 +46,12 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"MegaParted v{__version__} - Partition Assistant")
         self.resize(1160, 740)
         self.setMinimumSize(980, 640)
-
         self.disks: list[DiskInfo] = []
         self.selected_disk: DiskInfo | None = None
         self.selected_part: PartitionInfo | None = None
         self.pending_ops: list[QueuedOp] = []
         self._busy = False
+        self._preserve_banner = False
         self._op_executor = op_executor
         self._scan_worker: ScanWorker | None = None
         self._queue_worker: QueueWorker | None = None
@@ -97,11 +97,9 @@ class MainWindow(QMainWindow):
 
         self.workspace = DriveWorkspacePanel(splitter)
         self.workspace.partitionSelected.connect(self._on_partition_selected)
-        self.workspace.formatRequested.connect(lambda: self._trigger_part_action("format"))
-        self.workspace.createRequested.connect(lambda: self._trigger_part_action("create"))
-        self.workspace.resizeRequested.connect(lambda: self._trigger_part_action("resize"))
-        self.workspace.labelRequested.connect(lambda: self._trigger_part_action("label"))
-        self.workspace.deleteRequested.connect(lambda: self._trigger_part_action("delete"))
+        for act in ("format", "create", "resize", "label", "delete"):
+            sig = getattr(self.workspace, f"{act}Requested")
+            sig.connect(lambda _c=False, a=act: self._trigger_part_action(a))
         self.workspace.wipeRequested.connect(self.on_wipe_disk_clicked)
         splitter.addWidget(self.workspace)
         splitter.setSizes([310, 820])
@@ -126,23 +124,32 @@ class MainWindow(QMainWindow):
         self.sidebar.set_busy(busy)
         self.workspace.set_busy(busy)
 
-    def request_scan(self) -> None:
+    def request_scan(self, preserve_banner: bool = False) -> None:
         """Start a non-blocking ScanWorker unless one is already running."""
         if self._scan_worker is not None and self._scan_worker.isRunning():
             return
+        self._preserve_banner = preserve_banner
         self.btn_refresh.setEnabled(False)
         worker = ScanWorker(parent=self)
         worker.scanFinished.connect(self._on_scan_finished)
         worker.scanFailed.connect(self._on_scan_failed)
+        worker.finished.connect(worker.deleteLater)
         self._scan_worker = worker
         worker.start()
 
     def _on_scan_finished(self, disks: list[DiskInfo], privilege_msg: str) -> None:
+        self._scan_worker = None
         self.btn_refresh.setEnabled(not self._busy)
-        self.show_banner(privilege_msg, is_error=bool(privilege_msg))
+        if privilege_msg:
+            self.show_banner(privilege_msg, is_error=True)
+        elif not self._preserve_banner:
+            self.show_banner("")
+        self._preserve_banner = False
         self.apply_scanned_disks(disks)
 
     def _on_scan_failed(self, err_msg: str) -> None:
+        self._scan_worker = None
+        self._preserve_banner = False
         self.btn_refresh.setEnabled(not self._busy)
         self.show_banner(err_msg, is_error=True)
 
@@ -207,8 +214,16 @@ class MainWindow(QMainWindow):
     def restore_undo_snapshot(self, snapshot: list[tuple[int, QueuedOp]]) -> None:
         if self._busy:
             return
+        trial = list(self.pending_ops)
         for idx, op in sorted(snapshot, key=lambda pair: pair[0]):
-            self.pending_ops.insert(min(idx, len(self.pending_ops)), op)
+            try:
+                validate_enqueue(trial, op)
+            except DiskEngineError as exc:
+                self.show_banner(exc.message, is_error=True)
+                return
+            trial.insert(min(idx, len(trial)), op)
+        self.pending_ops = trial
+        self.show_banner("")
         self.queue_panel.set_ops(self.pending_ops)
 
     def on_apply_requested(self) -> None:
@@ -229,12 +244,14 @@ class MainWindow(QMainWindow):
         worker.stepFinished.connect(dlg.on_step_finished)
         worker.queueFinished.connect(dlg.on_queue_finished)
         worker.queueFinished.connect(self._on_queue_finished)
+        worker.finished.connect(worker.deleteLater)
         self._queue_worker = worker
         worker.start()
         if show_modal:
             dlg.exec()
 
     def _on_queue_finished(self, results: list[OpResult]) -> None:
+        self._queue_worker = None
         self.pending_ops.clear()
         self.queue_panel.set_ops(self.pending_ops)
         self.set_busy(False)
@@ -243,7 +260,7 @@ class MainWindow(QMainWindow):
             self.show_banner(f"Eksekusi berhenti [{failed.error_code}]: {failed.message}", True)
         else:
             self.show_banner("")
-        self.request_scan()
+        self.request_scan(preserve_banner=failed is not None)
 
     def _trigger_part_action(self, action: str) -> None:
         disk, part = self.selected_disk, self.selected_part
@@ -253,21 +270,26 @@ class MainWindow(QMainWindow):
         if action == "create" and part.is_unallocated:
             op = prompt_create_op(disk, part, self)
         elif not part.is_unallocated:
-            if action == "format":
-                op = prompt_format_op(disk, part, self)
-            elif action == "resize":
-                op = prompt_resize_op(disk, part, self)
-            elif action == "label":
-                op = prompt_label_op(disk, part, self)
-            elif action == "delete":
-                op = build_delete_op(disk, part)
+            handlers = {
+                "format": lambda: prompt_format_op(disk, part, self),
+                "resize": lambda: prompt_resize_op(disk, part, self),
+                "label": lambda: prompt_label_op(disk, part, self),
+                "delete": lambda: build_delete_op(disk, part),
+            }
+            if fn := handlers.get(action):
+                op = fn()
         if op is not None:
             self.enqueue_op(op)
 
     def on_wipe_disk_clicked(self) -> None:
-        if (
-            self.selected_disk
-            and not self.selected_disk.is_system
-            and (op := prompt_wipe_init_op(self.selected_disk, self))
-        ):
+        disk = self.selected_disk
+        if disk and not disk.is_system and (op := prompt_wipe_init_op(disk, self)):
             self.enqueue_op(op)
+
+    def closeEvent(self, event) -> None:  # type: ignore[override]
+        if self._queue_worker is not None and self._queue_worker.isRunning():
+            event.ignore()
+            return
+        if self._scan_worker is not None and self._scan_worker.isRunning():
+            self._scan_worker.wait(5000)
+        super().closeEvent(event)

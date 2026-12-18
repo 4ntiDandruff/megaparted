@@ -48,7 +48,7 @@ def loop_disk() -> Iterator[str]:
 
 
 def _write_and_hash(part_name: str, payload: bytes) -> str:
-    mnt = tempfile.mkdtemp(prefix="megaparted_mnt_", dir="/tmp")
+    mnt = tempfile.mkdtemp(prefix="megaparted space mnt ", dir="/tmp")
     try:
         subprocess.run(["sudo", "-n", "mount", f"/dev/{part_name}", mnt], check=True)
         target = Path(mnt) / "verify.bin"
@@ -66,7 +66,7 @@ def _write_and_hash(part_name: str, payload: bytes) -> str:
 
 
 def _read_hash(part_name: str) -> str:
-    mnt = tempfile.mkdtemp(prefix="megaparted_mnt_", dir="/tmp")
+    mnt = tempfile.mkdtemp(prefix="megaparted space mnt ", dir="/tmp")
     try:
         subprocess.run(["sudo", "-n", "mount", "-o", "ro", f"/dev/{part_name}", mnt], check=True)
         data = subprocess.run(
@@ -154,6 +154,8 @@ def test_full_gpt_ext4_ntfs_fat32_exfat_lifecycle(loop_disk: str) -> None:
     assert _lsblk_field(p3, "FSTYPE") == "vfat"
     change_label_task(p3, "fat32", "EFI_USB_12345")
     assert _lsblk_field(p3, "LABEL") == "EFI_USB_123"
+    change_label_task(p3, "fat32", "")
+    assert _lsblk_field(p3, "LABEL") == ""
 
     d_now = next(d for d in scan_all_disks({loop_disk}) if d.name == loop_disk)
     free_tail = next(seg for seg in d_now.layout if seg.is_unallocated)
@@ -190,7 +192,7 @@ def test_mbr_init_recursive_unmount_and_4_primary_limit(loop_disk: str) -> None:
     assert exc_lim.value.code == ERR_OUT_OF_BOUNDS
 
     # Mount child partition and verify wipe_and_init_table recursively unmounts it cleanly
-    mnt = tempfile.mkdtemp(prefix="megaparted_mnt_", dir="/tmp")
+    mnt = tempfile.mkdtemp(prefix="megaparted space mnt ", dir="/tmp")
     try:
         subprocess.run(["sudo", "-n", "mount", f"/dev/{loop_disk}p1", mnt], check=True)
         wipe_and_init_table(loop_disk, pttype="gpt")

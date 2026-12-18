@@ -17,7 +17,13 @@ class CreateDialog(MatteDialog):
     def __init__(self, free_seg: PartitionInfo, parent: QWidget | None = None) -> None:
         super().__init__("Buat Partisi Baru", parent, width=450)
         self.free_seg = free_seg
-        self.max_mb = max(1, free_seg.size // (1024 * 1024))
+        safe_start = max(1024 * 1024, free_seg.start_b)
+        usable_b = (
+            max(0, free_seg.end_b - safe_start + 1)
+            if free_seg.end_b > free_seg.start_b
+            else free_seg.size
+        )
+        self.max_mb = max(1, usable_b // (1024 * 1024))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(20, 20, 20, 20)

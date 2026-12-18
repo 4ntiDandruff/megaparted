@@ -115,35 +115,49 @@ def test_is_system_device_traces_parent_and_nested_lvm(mock_run: MagicMock) -> N
 
 
 @patch("megaparted.core.safety.subprocess.run")
-def test_unmount_device_recursive_deepest_first_and_blocks_sys(mock_run: MagicMock) -> None:
+def test_unmount_device_recursive_deepest_first_spaces_and_blocks_sys(mock_run: MagicMock) -> None:
+    tree_ok = {
+        "blockdevices": [
+            {
+                "path": "/dev/sdb",
+                "mountpoints": [None],
+                "children": [
+                    {"path": "/dev/sdb1", "mountpoints": ["/media/user/DATA PRIBADI"]},
+                    {
+                        "path": "/dev/sdb2",
+                        "mountpoints": ["/media/user/DATA PRIBADI/sub dir", "/mnt/bind"],
+                    },
+                ],
+            }
+        ]
+    }
     mock_run.side_effect = [
-        subprocess.CompletedProcess(
-            ["lsblk"],
-            0,
-            "/dev/sdb\n/dev/sdb1 /mnt/a\n/dev/sdb2 /mnt/a/nested\n",
-            "",
-        ),
+        subprocess.CompletedProcess(["lsblk"], 0, json.dumps(tree_ok), ""),
+        subprocess.CompletedProcess(["sudo"], 0, "", ""),
         subprocess.CompletedProcess(["sudo"], 0, "", ""),
         subprocess.CompletedProcess(["sudo"], 0, "", ""),
     ]
     unmount_device("sdb")
     umount_calls = [c.args[0] for c in mock_run.call_args_list[1:]]
     assert umount_calls == [
-        ["sudo", "-n", "umount", "/mnt/a/nested"],
-        ["sudo", "-n", "umount", "/mnt/a"],
+        ["sudo", "-n", "umount", "/media/user/DATA PRIBADI/sub dir"],
+        ["sudo", "-n", "umount", "/media/user/DATA PRIBADI"],
+        ["sudo", "-n", "umount", "/mnt/bind"],
     ]
 
     mock_run.reset_mock()
+    tree_sys = {"blockdevices": [{"path": "/dev/sda1", "mountpoints": ["/"]}]}
     mock_run.side_effect = [
-        subprocess.CompletedProcess(["lsblk"], 0, "/dev/sda1 /\n", ""),
+        subprocess.CompletedProcess(["lsblk"], 0, json.dumps(tree_sys), ""),
     ]
     with pytest.raises(DiskEngineError) as exc:
         unmount_device("sda1")
     assert exc.value.code == ERR_SYSTEM_DISK_LOCKED
 
     mock_run.reset_mock()
+    tree_busy = {"blockdevices": [{"path": "/dev/sdb1", "mountpoints": ["/mnt/busy"]}]}
     mock_run.side_effect = [
-        subprocess.CompletedProcess(["lsblk"], 0, "/dev/sdb1 /mnt/busy\n", ""),
+        subprocess.CompletedProcess(["lsblk"], 0, json.dumps(tree_busy), ""),
         subprocess.CompletedProcess(["sudo"], 32, "", "target is busy"),
     ]
     with pytest.raises(DiskEngineError) as exc_busy:
