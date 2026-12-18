@@ -31,7 +31,7 @@ from megaparted.core.models import (
 
 
 def test_version_and_error_codes() -> None:
-    assert __version__ == "0.2.0"
+    assert __version__ == "0.2.1"
     expected = {
         ERR_INVALID_DEVICE,
         ERR_SYSTEM_DISK_LOCKED,

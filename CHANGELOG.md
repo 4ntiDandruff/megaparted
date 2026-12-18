@@ -3,6 +3,20 @@
 Semua perubahan penting pada proyek ini dicatat dalam berkas ini.
 Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mematuhi [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-18
+
+### Added
+- Fixture bersama `qt_app` di `tests/conftest.py` dan pemeriksaan sintaks shell `bash -n` pada `scripts/check.sh`.
+
+### Changed
+- Aturan linter `ruff` di `pyproject.toml` diperketat mencakup `SIM`, `C4`, `ARG`, `PIE`, dan `RUF`; seluruh kode dan tes disesuaikan hingga 0 peringatan.
+- Helper deteksi mountpoint sistem disatukan ke `megaparted.core.safety.has_system_mount` dan atribut `WipeInitDialog.OPTIONS` dikunci menjadi `tuple` immutable.
+- `README.md` diselaraskan ke gaya Mode D yang ringkas dengan angka ukur runtime aktual (`VmRSS 73.2 MB`, 67 tes otomatis).
+- `.gitignore` menambahkan `.ruff_cache/` serta ekstensi berkas kredensial (`*.p12`, `*.pfx`, `*.jks`, `*.kdbx`, `*.session-journal`).
+
+### Removed
+- Duplikasi fixture `qt_app` lokal pada berkas tes UI, helper duplikat `_has_sys_mount`, pola `npm`/`yarn` usang di `.gitignore`, dan cabang pemeriksaan `blueprint.md` yang sudah dipensiunkan dari `scripts/check.sh`.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

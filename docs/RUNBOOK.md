@@ -1,4 +1,4 @@
-# RUNBOOK: MegaParted v0.2.0
+# RUNBOOK: MegaParted v0.2.1
 
 ## Pagar Merah Insiden (Baca Sebelum Bertindak)
 1. **DILARANG** menjalankan `parted`, `wipefs`, `mkfs.*`, atau `dd` manual ke disk OS aktif - cek dulu pohon mountpoint dengan `lsblk -o NAME,MOUNTPOINTS,PKNAME`.

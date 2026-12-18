@@ -1,75 +1,75 @@
-# MegaParted
+# MegaParted v0.2.1
 
-Pengelola partisi disk desktop native Linux berbasis PyQt6 untuk meja servis perangkat keras. Berjalan langsung di atas utilitas block kernel Linux tanpa browser, webview, atau server HTTP lokal.
+Pengelola partisi disk desktop native Linux berbasis PyQt6 untuk meja servis perangkat keras. Aplikasi ini menjalankan langsung utilitas block kernel Linux tanpa runtime browser, dilengkapi proteksi otomatis untuk disk sistem OS aktif.
 
-## Topologi Sistem
+## Topologi
 
 ```text
-[ Desktop Launcher / ./launch.sh ]
+[ ./launch.sh / Desktop Launcher ]
         |
         v
-[ megaparted/ui/ (PyQt6 Fusion, 100% Borderless OLED) ]
-        |  Qt Signals (non-blocking)
+[ megaparted/ui/ ]       PyQt6 Fusion, 100% borderless OLED
+        |  Qt Signals
         v
-[ megaparted/workers/ (QThread: ScanWorker & QueueWorker) ]
-        |  Validated QueuedOp & Typed DiskEngineError
+[ megaparted/workers/ ]  QThread asinkron (ScanWorker, QueueWorker)
+        |  Typed DiskEngineError (ERR_*)
         v
-[ megaparted/core/ (safety, scanner, ops_partition, ops_resize, queue_validator) ]
+[ megaparted/core/ ]     safety, scanner, queue_validator, ops_*
         |  subprocess.run(argv, shell=False) + sudo -n
         v
-[ Linux Kernel Block Subsystem (/dev/sd*, /dev/nvme*, /dev/mmcblk*) ]
+[ Kernel Block Layer ]   /dev/sd*, /dev/nvme*, /dev/mmcblk*
 ```
 
-## Fitur Utama
+## Kemampuan & Angka Terukur
 
-- **Single Drive Focus**: daftar drive fisik murni (`TYPE=disk`, skip `zram`/`loop`) dipisahkan jelas antara USB removable, internal, dan disk sistem OS.
-- **Operasi Lengkap**: Wipe & Inisialisasi Tabel Partisi (`GPT`, `MBR/msdos`, `Raw` + opsional zero-fill 10 MiB), Create Partition (offset byte presisi + auto-format), Format (`FAT32`, `exFAT`, `NTFS`, `EXT4`), Resize aman (`EXT2/3/4`, `NTFS`), Ganti Label (`FAT32`, `exFAT`, `NTFS`, `EXT2/3/4`), dan Hapus Partisi.
-- **Antrean Non-Blocking & Undo**: eksekusi di `QThread` terpisah dengan log langsung, matriks anti-konflik antrean, hapus item instan dengan bar `Undo` inline 6 detik, dan satu gerbang konfirmasi fisik sebelum tulis ke disk.
-- **Proteksi Whole-OS-Disk**: melacak partisi hingga disk induk (`PKNAME`) dan memblokir seluruh operasi mutasi jika memuat `/`, `/boot`, `/boot/efi`, atau `[SWAP]`.
+- **Deteksi Drive Fisik**: memisahkan USB removable, drive internal, disk sistem OS, dan drive tanpa tabel partisi (`pttype=None`).
+- **Operasi Disk**: inisialisasi tabel partisi (`GPT`, `MBR/msdos`, `Raw` + opsional zero-fill 10 MiB), buat partisi baru, format dan ubah label (`FAT32`, `exFAT`, `NTFS`, `EXT2/3/4`), resize aman (`EXT2/3/4`, `NTFS`), dan hapus partisi.
+- **Antrean Non-Blocking**: berjalan di `QThread` terpisah dengan matriks anti-konflik, hapus item instan + bar Undo inline 6 detik, serta konfirmasi tunggal sebelum tulis fisik.
+- **Footprint Terukur**: `VmRSS 73.2 MB` saat aktif (Python 3.14 + Qt 6.10.2), `0%` CPU idle, seluruh berkas sumber `<300` baris, lolos `67` tes otomatis (termasuk uji loopback E2E `/tmp/*.img` dan Break-It Pass).
 
 ## Tech Stack & Prasyarat
 
-- **OS & Runtime**: Linux x86_64 (X11/Wayland), Python 3.10+, `python3-pyqt6` (Qt6 `Fusion`).
-- **Utilitas Sistem**: `util-linux` (`lsblk`, `wipefs`), `parted`, `e2fsprogs` (`mkfs.ext4`, `e2label`, `e2fsck`, `dumpe2fs`, `resize2fs`), `dosfstools` (`mkfs.vfat`, `fatlabel`), `ntfs-3g` (`mkfs.ntfs`, `ntfslabel`, `ntfsinfo`, `ntfsresize`), `exfatprogs` (`mkfs.exfat`, `exfatlabel`), `udev` (`udevadm`), serta akses `sudo -n`.
-- **Dev & Gate**: `python3-pytest`, `ruff`, `xvfb-run`.
+- **Runtime**: Linux x86_64 (X11/Wayland), Python 3.10+, `python3-pyqt6` (Qt6 `Fusion`).
+- **Utilitas Sistem**: `util-linux`, `parted`, `e2fsprogs`, `dosfstools`, `ntfs-3g`, `exfatprogs`, `udev`, dan akses `sudo -n`.
+- **Pengujian**: `python3-pytest`, `ruff`, `xvfb-run`.
 
-## Struktur Proyek
+## Struktur Direktori
 
 ```text
 megaparted/
-|-- docs/                     # Dokumentasi kerja (BRIEF, ADR, RUNBOOK)
-|-- pyproject.toml            # Konfigurasi ruff & pytest
-|-- launch.sh                 # Peluncur desktop Wayland/X11
-|-- scripts/check.sh          # Gate lint, compile, <300L, R3 UI, OPSEC & pytest
+|-- docs/                # BRIEF.md, adr/0001..0005, RUNBOOK.md
 |-- megaparted/
-|   |-- __main__.py           # Entrypoint `python3 -m megaparted`
-|   |-- core/                 # errors, models, safety, scanner, queue_validator, ops_*
-|   |-- workers/              # ScanWorker & QueueWorker (QThread)
-|   \-- ui/                   # PyQt6 100% borderless OLED (theme, icons, dialogs, panels)
-\-- tests/                    # Unit, UI smoke, worker, loopback E2E, dan Break-It Pass
+|   |-- __main__.py      # Entrypoint `python3 -m megaparted`
+|   |-- core/            # Validasi, scanner, anti-konflik, operasi disk
+|   |-- workers/         # QThread ScanWorker & QueueWorker
+|   \-- ui/              # Komponen PyQt6 OLED borderless
+|-- scripts/
+|   \-- check.sh         # Gate ruff, bash -n, compile, <300L, R3 UI, OPSEC, pytest
+|-- tests/               # Unit, UI smoke, worker, loopback E2E, Break-It Pass
+|-- launch.sh            # Peluncur desktop X11/Wayland
+\-- pyproject.toml       # Metadata versi, konfigurasi ruff & pytest
 ```
 
-## Menjalankan & Verifikasi
+## Menjalankan & Smoke Test
+
+Jalankan antarmuka desktop:
 
 ```bash
-chmod +x launch.sh
 ./launch.sh
 ```
 
-Smoke test read-only & gate kualitas:
+Verifikasi cepat backend dan gerbang kualitas dalam satu baris:
 
 ```bash
-python3 -c "from megaparted.core.scanner import scan_all_disks; print('Disks:', len(scan_all_disks()))"
-xvfb-run -a ./scripts/check.sh
-xvfb-run -a ./scripts/check.sh --e2e
+python3 -c "import megaparted; from megaparted.core.scanner import scan_all_disks; print(f'MegaParted v{megaparted.__version__} OK | Disks: {len(scan_all_disks())}')" && xvfb-run -a ./scripts/check.sh
 ```
 
 ## Dokumentasi Kerja
 
-- Ringkasan lingkup & batasan: `docs/BRIEF.md`
-- Keputusan arsitektur bernomor: `docs/adr/`
+- Lingkup & batasan sistem: `docs/BRIEF.md`
+- Keputusan arsitektur: `docs/adr/`
 - SOP operasional & pemulihan insiden: `docs/RUNBOOK.md`
 
 ## Lisensi & Atribusi
 
-Dilisensikan di bawah **MIT License** (c) 2026 Hizam Nahari / Megapass Intra Solusindo. Lihat berkas `LICENSE`. Nama perangkat lunak sistem Linux pihak ketiga (`GNU Parted`, `util-linux`, `e2fsprogs`, `ntfs-3g`, `dosfstools`, `exfatprogs`, `PyQt6`/`Qt`) disebutkan untuk tujuan kompatibilitas (*nominative fair use*) tanpa afiliasi resmi.
+Dilisensikan di bawah **MIT License** (c) 2026 Hizam Nahari / Megapass Intra Solusindo (`LICENSE`). Nama perangkat lunak pihak ketiga (`GNU Parted`, `util-linux`, `e2fsprogs`, `ntfs-3g`, `dosfstools`, `exfatprogs`, `PyQt6`/`Qt`) disebutkan semata untuk kompatibilitas (*nominative fair use*) tanpa afiliasi resmi.

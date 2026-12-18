@@ -1,4 +1,4 @@
-# BRIEF: MegaParted v0.2.0
+# BRIEF: MegaParted v0.2.1
 
 ## Masalah Nyata & Pengguna
 - **Pengguna**: Teknisi perangkat keras laptop & ponsel pada workstation Linux desktop (X11/Wayland) di meja servis.
