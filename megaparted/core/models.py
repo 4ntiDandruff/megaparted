@@ -7,7 +7,6 @@ from typing import Any, Literal
 
 OpType = Literal["format", "create", "resize", "label", "delete", "wipe_init"]
 OpStatus = Literal["ok", "failed", "cancelled"]
-PtType = Literal["gpt", "msdos", "none"]
 
 
 def format_bytes(num_bytes: int) -> str:

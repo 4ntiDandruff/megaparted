@@ -16,7 +16,6 @@ class CreateDialog(MatteDialog):
 
     def __init__(self, free_seg: PartitionInfo, parent: QWidget | None = None) -> None:
         super().__init__("Buat Partisi Baru", parent, width=450)
-        self.free_seg = free_seg
         safe_start = max(1024 * 1024, free_seg.start_b)
         usable_b = (
             max(0, free_seg.end_b - safe_start + 1)
