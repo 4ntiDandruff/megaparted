@@ -75,7 +75,11 @@ def recompute_disk_layout(disk: DiskInfo) -> None:
     for idx, seg in enumerate(rebuilt):
         if seg.is_unallocated:
             continue
-        left = rebuilt[idx - 1].start_b if idx > 0 and rebuilt[idx - 1].is_unallocated else seg.start_b
+        left = (
+            rebuilt[idx - 1].start_b
+            if idx > 0 and rebuilt[idx - 1].is_unallocated
+            else seg.start_b
+        )
         right = (
             rebuilt[idx + 1].end_b
             if idx + 1 < len(rebuilt) and rebuilt[idx + 1].is_unallocated
@@ -109,7 +113,9 @@ def _check_no_overlap(
         if seg.is_unallocated or seg.name == ignore_name:
             continue
         if not (end_b < seg.start_b or start_b > seg.end_b):
-            raise DiskEngineError(ERR_OUT_OF_BOUNDS, f"Range overlaps existing partition {seg.name}.")
+            raise DiskEngineError(
+                ERR_OUT_OF_BOUNDS, f"Range overlaps existing partition {seg.name}."
+            )
 
 
 def _guard_mbr_slot(disk: DiskInfo, real_count: int) -> None:

@@ -14,12 +14,13 @@ from megaparted.core.safety import (
     SYSTEM_MOUNTPOINTS,
     format_part_name,
     has_system_mount,
+    priv_prefix,
     validate_dev_name,
 )
 
 SUPPORTED_RESIZE_FS: frozenset[str] = frozenset({"ext2", "ext3", "ext4", "ntfs"})
 SUPPORTED_LABEL_FS: frozenset[str] = frozenset(
-    {"fat32", "vfat", "exfat", "ntfs", "ext2", "ext3", "ext4"}
+    {"fat32", "vfat", "exfat", "ntfs", "ext2", "ext3", "ext4", "btrfs", "linux-swap", "swap"}
 )
 RESIZE_HEADROOM_BYTES = 16 * 1024 * 1024
 MIN_RESIZE_MB = 20
@@ -41,7 +42,7 @@ def parse_dumpe2fs_info(stdout: str) -> tuple[int, int, int]:
         elif s.startswith("Block size:"):
             bs = int(s.split(":", 1)[1].strip())
     if bc is None or fb is None or bs is None or bs <= 0:
-        raise DiskEngineError(ERR_TOOL_FAILED, "Gagal membaca metadata superblock dumpe2fs.")
+        raise DiskEngineError(ERR_TOOL_FAILED, "Failed to parse dumpe2fs superblock metadata.")
     return bc, fb, bs
 
 
@@ -50,8 +51,7 @@ def parse_resize2fs_min_blocks(stdout: str) -> int:
     match = RESIZE2FS_MIN_RE.search(stdout)
     if not match:
         raise DiskEngineError(
-            ERR_TOOL_FAILED,
-            "Gagal membaca estimasi ukuran minimum dari output resize2fs -P.",
+            ERR_TOOL_FAILED, "Failed to parse minimum size from resize2fs -P output."
         )
     return int(match.group(1))
 
@@ -68,12 +68,12 @@ def parse_ntfsinfo_used(stdout: str) -> int:
         elif s.startswith("Free Clusters:"):
             fc = int(s.split(":", 1)[1].strip().split()[0])
     if cs is None or vs is None or fc is None or cs <= 0:
-        raise DiskEngineError(ERR_TOOL_FAILED, "Gagal membaca informasi cluster NTFS (ntfsinfo).")
+        raise DiskEngineError(ERR_TOOL_FAILED, "Failed to parse NTFS cluster info (ntfsinfo).")
     return max(0, (vs - fc) * cs)
 
 
 def parse_parted_free(stdout: str) -> list[dict[str, Any]]:
-    """Parse machine-readable `parted -m -s <dev> unit B print free` entries."""
+    """Parse machine-readable `parted -m -s <dev> unit B print free` entries with flags."""
     lines = [ln.strip().rstrip(";") for ln in stdout.strip().splitlines() if ln.strip()]
     entries: list[dict[str, Any]] = []
     for line in lines[2:]:
@@ -86,9 +86,11 @@ def parse_parted_free(stdout: str) -> list[dict[str, Any]]:
             size_b = int(cols[3].rstrip("B"))
         except ValueError:
             continue
+        raw_flags = cols[6].strip() if len(cols) >= 7 else ""
+        flags = [f.strip().lower() for f in raw_flags.split(",") if f.strip()]
         entries.append({
             "num": cols[0], "start_b": start_b, "end_b": end_b,
-            "size_b": size_b, "type": cols[4].lower(),
+            "size_b": size_b, "type": cols[4].lower(), "flags": flags,
         })
     return entries
 
@@ -118,8 +120,9 @@ def probe_fs_used_bytes(
 
     fs = (fstype or "").lower()
     dev_path = f"/dev/{part_name}"
+    pfx = priv_prefix()
     if fs in {"ext2", "ext3", "ext4"}:
-        r = _run_probe(["sudo", "-n", "dumpe2fs", "-h", dev_path])
+        r = _run_probe([*pfx, "dumpe2fs", "-h", dev_path])
         if r is not None and r.returncode == 0:
             try:
                 bc, fb, bs = parse_dumpe2fs_info(r.stdout)
@@ -127,7 +130,7 @@ def probe_fs_used_bytes(
             except DiskEngineError:
                 return None
     if fs == "ntfs":
-        r = _run_probe(["sudo", "-n", "ntfsinfo", "-m", dev_path])
+        r = _run_probe([*pfx, "ntfsinfo", "-m", dev_path])
         if r is not None and r.returncode == 0:
             try:
                 return parse_ntfsinfo_used(r.stdout)
@@ -151,13 +154,13 @@ def get_resize_bounds(part: PartitionInfo, probe_used: bool = True) -> ResizeBou
     max_mb = max(curr_mb, max_b // MIB)
 
     if not supported:
-        reason = f"Resize aman hanya mendukung EXT2/3/4 dan NTFS (bukan {fs.upper() or 'RAW'})."
+        reason = f"Safe resize supports EXT2/3/4 and NTFS only (not {fs.upper() or 'RAW'})."
         return ResizeBounds(
             False, fs, size_b, used_b, size_b, size_b, curr_mb, curr_mb, curr_mb, False, reason
         )
 
     if used_b is None:
-        reason = "Pemakaian data tidak terbaca; hanya ekspansi yang diizinkan."
+        reason = "Used data size unreadable; expansion only."
         return ResizeBounds(
             True, fs, size_b, None, size_b, max_b, curr_mb, curr_mb, max_mb, False, reason
         )
@@ -165,7 +168,7 @@ def get_resize_bounds(part: PartitionInfo, probe_used: bool = True) -> ResizeBou
     min_b = min(size_b, max(MIN_RESIZE_MB * MIB, int(used_b) + RESIZE_HEADROOM_BYTES))
     min_mb = min(curr_mb, max(MIN_RESIZE_MB, math.ceil(min_b / MIB)))
     can_shrink = min_mb < curr_mb
-    reason = "" if (can_shrink or max_mb > curr_mb) else "Tidak ada ruang untuk shrink atau expand."
+    reason = "" if (can_shrink or max_mb > curr_mb) else "No free space to shrink or expand."
     return ResizeBounds(
         True, fs, size_b, int(used_b), min_b, max_b, curr_mb, min_mb, max_mb, can_shrink, reason
     )
@@ -177,7 +180,7 @@ def _build_disk_layout(
     if not pttype:
         return []
     res = _run_probe(
-        ["sudo", "-n", "parted", "-m", "-s", f"/dev/{disk_name}", "unit", "B", "print", "free"]
+        [*priv_prefix(), "parted", "-m", "-s", f"/dev/{disk_name}", "unit", "B", "print", "free"]
     )
     layout: list[PartitionInfo] = []
     if res is not None and res.returncode == 0:
@@ -186,13 +189,9 @@ def _build_disk_layout(
                 if entry["size_b"] >= MIB:
                     layout.append(
                         PartitionInfo(
-                            name="Unallocated",
-                            disk=disk_name,
-                            is_unallocated=True,
-                            start_b=entry["start_b"],
-                            end_b=entry["end_b"],
-                            size=entry["size_b"],
-                            size_human=format_bytes(entry["size_b"]),
+                            name="Unallocated", disk=disk_name, is_unallocated=True,
+                            start_b=entry["start_b"], end_b=entry["end_b"],
+                            size=entry["size_b"], size_human=format_bytes(entry["size_b"]),
                             label="Unallocated",
                         )
                     )
@@ -203,18 +202,14 @@ def _build_disk_layout(
             p_used = child.get("fsused") if child else None
             layout.append(
                 PartitionInfo(
-                    name=child["name"] if child else p_name,
-                    disk=disk_name,
-                    is_unallocated=False,
-                    start_b=entry["start_b"],
-                    end_b=entry["end_b"],
-                    size=entry["size_b"],
-                    size_human=format_bytes(entry["size_b"]),
+                    name=child["name"] if child else p_name, disk=disk_name, is_unallocated=False,
+                    start_b=entry["start_b"], end_b=entry["end_b"],
+                    size=entry["size_b"], size_human=format_bytes(entry["size_b"]),
                     fstype=(child.get("fstype") if child else None) or (entry["type"] or None),
-                    label=child.get("label") if child else None,
-                    mountpoints=mounts,
+                    label=child.get("label") if child else None, mountpoints=mounts,
                     is_system=any(m in SYSTEM_MOUNTPOINTS for m in mounts),
                     fs_used=int(p_used) if p_used is not None else None,
+                    flags=list(entry.get("flags") or []),
                 )
             )
     if not layout and part_map:
@@ -228,8 +223,8 @@ def _build_disk_layout(
                     name=child["name"], disk=disk_name, is_unallocated=False,
                     start_b=cursor, end_b=cursor + max(p_size - 1, 0),
                     size=p_size, size_human=format_bytes(p_size),
-                    fstype=child.get("fstype"), label=child.get("label"),
-                    mountpoints=mounts, is_system=any(m in SYSTEM_MOUNTPOINTS for m in mounts),
+                    fstype=child.get("fstype"), label=child.get("label"), mountpoints=mounts,
+                    is_system=any(m in SYSTEM_MOUNTPOINTS for m in mounts),
                     fs_used=int(p_used) if p_used is not None else None,
                 )
             )
@@ -237,6 +232,9 @@ def _build_disk_layout(
     for idx, seg in enumerate(layout):
         if seg.is_unallocated:
             continue
+        seg.left_free_start_b = (
+            layout[idx - 1].start_b if idx > 0 and layout[idx - 1].is_unallocated else seg.start_b
+        )
         if idx + 1 < len(layout) and layout[idx + 1].is_unallocated:
             seg.max_resize_bytes = seg.size + layout[idx + 1].size
             seg.right_free_end_b = layout[idx + 1].end_b
@@ -256,13 +254,13 @@ def scan_all_disks(loop_devices: set[str] | None = None) -> list[DiskInfo]:
     try:
         res = subprocess.run(cmd, capture_output=True, text=True)
     except OSError as exc:
-        raise DiskEngineError(ERR_TOOL_FAILED, f"Gagal menjalankan lsblk: {exc}") from exc
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Failed to execute lsblk: {exc}") from exc
     if res.returncode != 0:
-        raise DiskEngineError(ERR_TOOL_FAILED, f"Gagal mengeksekusi lsblk: {res.stderr.strip()}")
+        raise DiskEngineError(ERR_TOOL_FAILED, f"lsblk failed: {res.stderr.strip()}")
     try:
         blockdevices = json.loads(res.stdout).get("blockdevices", [])
     except json.JSONDecodeError as exc:
-        raise DiskEngineError(ERR_TOOL_FAILED, f"Output lsblk JSON tidak valid: {exc}") from exc
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Invalid lsblk JSON output: {exc}") from exc
 
     disks: list[DiskInfo] = []
     for dev in blockdevices:
@@ -282,17 +280,12 @@ def scan_all_disks(loop_devices: set[str] | None = None) -> list[DiskInfo]:
         part_map = {c["name"]: c for c in (dev.get("children") or []) if c.get("type") == "part"}
         disks.append(
             DiskInfo(
-                name=name,
-                path=str(dev.get("path") or f"/dev/{name}"),
-                size=size,
-                size_human=format_bytes(size),
+                name=name, path=str(dev.get("path") or f"/dev/{name}"),
+                size=size, size_human=format_bytes(size),
                 model=(dev.get("model") or "").strip() or None,
                 serial=(dev.get("serial") or "").strip() or None,
-                tran=dev.get("tran"),
-                pttype=pttype,
-                is_usb=is_usb,
-                is_system=has_system_mount(dev),
-                layout=_build_disk_layout(name, pttype, part_map),
+                tran=dev.get("tran"), pttype=pttype, is_usb=is_usb,
+                is_system=has_system_mount(dev), layout=_build_disk_layout(name, pttype, part_map),
             )
         )
     return disks

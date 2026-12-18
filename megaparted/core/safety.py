@@ -35,7 +35,7 @@ def priv_prefix() -> list[str]:
 
 
 def build_pkexec_relaunch_argv() -> list[str]:
-    """Build pkexec command preserving X11/Wayland display vars to relaunch MegaParted as root."""
+    """Build pkexec command preserving display env vars to relaunch MegaParted as root."""
     argv = ["pkexec", "env"]
     for key in (
         "DISPLAY",
@@ -56,9 +56,7 @@ def _safe_run(argv: list[str], tool_desc: str) -> subprocess.CompletedProcess[st
     try:
         return subprocess.run(argv, capture_output=True, text=True)
     except OSError as exc:
-        raise DiskEngineError(
-            ERR_TOOL_FAILED, f"Failed to execute {tool_desc}: {exc}"
-        ) from exc
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Failed to execute {tool_desc}: {exc}") from exc
 
 
 def validate_dev_name(name: str) -> None:
@@ -74,9 +72,7 @@ def format_part_name(disk_name: str, part_num: str) -> str:
     validate_dev_name(disk_name)
     if not str(part_num).isdigit():
         raise DiskEngineError(ERR_INVALID_DEVICE, f"Invalid partition number: {part_num!r}")
-    if disk_name[-1].isdigit():
-        return f"{disk_name}p{part_num}"
-    return f"{disk_name}{part_num}"
+    return f"{disk_name}p{part_num}" if disk_name[-1].isdigit() else f"{disk_name}{part_num}"
 
 
 def split_part_name(partition: str) -> tuple[str, str]:
@@ -88,10 +84,7 @@ def split_part_name(partition: str) -> tuple[str, str]:
     match_alpha = PART_ALPHA_RE.match(partition)
     if match_alpha:
         return match_alpha.group(1), match_alpha.group(2)
-    raise DiskEngineError(
-        ERR_INVALID_DEVICE,
-        f"Invalid partition name (not a partition): {partition}",
-    )
+    raise DiskEngineError(ERR_INVALID_DEVICE, f"Invalid partition name: {partition}")
 
 
 def sanitize_label(label: str, fs_type: str) -> str:
@@ -100,8 +93,10 @@ def sanitize_label(label: str, fs_type: str) -> str:
     fs = (fs_type or "").lower()
     if fs in {"fat32", "vfat"}:
         return raw[:11].upper()
-    if fs in {"ext2", "ext3", "ext4", "linux-swap", "swap"}:
-        return raw[:15 if "swap" in fs else 16]
+    if fs in {"linux-swap", "swap"}:
+        return raw[:15]
+    if fs in {"ext2", "ext3", "ext4"}:
+        return raw[:16]
     if fs in {"ntfs", "exfat"}:
         return raw[:32]
     if fs == "btrfs":
@@ -143,7 +138,6 @@ def is_system_device(dev_name: str) -> bool:
     """
     validate_dev_name(dev_name)
     target = dev_name
-
     pk_res = _safe_run(["lsblk", "-dno", "PKNAME", f"/dev/{dev_name}"], "lsblk")
     if pk_res.returncode == 0 and pk_res.stdout.strip():
         parent_name = pk_res.stdout.strip().splitlines()[0].strip()
@@ -154,21 +148,18 @@ def is_system_device(dev_name: str) -> bool:
     if res.returncode != 0:
         detail = (res.stderr or res.stdout).strip()
         raise DiskEngineError(
-            ERR_TOOL_FAILED,
-            f"Failed to verify OS status for /dev/{target}: {detail}",
+            ERR_TOOL_FAILED, f"Failed to verify OS status /dev/{target}: {detail}"
         )
     try:
         data = json.loads(res.stdout)
     except json.JSONDecodeError as exc:
-        raise DiskEngineError(
-            ERR_TOOL_FAILED,
-            f"Invalid lsblk JSON output for /dev/{target}.",
-        ) from exc
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Invalid lsblk JSON for /dev/{target}.") from exc
     return any(has_system_mount(dev) for dev in data.get("blockdevices", []))
 
 
 def guard_not_system_device(dev_name: str) -> None:
     """Block any write operation targeting an active OS disk or its partitions."""
+    validate_dev_name(dev_name)
     if is_system_device(dev_name):
         raise DiskEngineError(
             ERR_SYSTEM_DISK_LOCKED,
@@ -176,47 +167,34 @@ def guard_not_system_device(dev_name: str) -> None:
         )
 
 
-def _list_device_mounts(dev_name: str) -> list[str]:
+def unmount_device(dev_name: str) -> None:
+    """Recursively unmount all mounted paths (including spaces/bind mounts), deepest first."""
+    validate_dev_name(dev_name)
     res = _safe_run(["lsblk", "-J", "-o", "PATH,MOUNTPOINTS", f"/dev/{dev_name}"], "lsblk")
     if res.returncode != 0:
-        return []
+        return
     try:
-        data = json.loads(res.stdout)
-    except json.JSONDecodeError:
-        return []
-    mounts: list[str] = []
-    for dev in data.get("blockdevices", []):
-        _collect_mountpoints(dev, mounts)
-    return mounts
+        blocks = json.loads(res.stdout).get("blockdevices", [])
+    except json.JSONDecodeError as exc:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Invalid lsblk mountpoint JSON: {exc}") from exc
 
+    mountpoints: list[str] = []
+    for blk in blocks:
+        _collect_mountpoints(blk, mountpoints)
 
-def unmount_device(dev_name: str) -> None:
-    """Safely unmount every active mountpoint/swap on a device or its children."""
-    validate_dev_name(dev_name)
-    guard_not_system_device(dev_name)
+    for mp in mountpoints:
+        if mp in SYSTEM_MOUNTPOINTS:
+            raise DiskEngineError(
+                ERR_SYSTEM_DISK_LOCKED, f"Cannot unmount active OS mountpoint {mp}."
+            )
 
-    mounts = _list_device_mounts(dev_name)
     pfx = priv_prefix()
-    for mp in sorted(mounts, key=len, reverse=True):
-        if mp == "[SWAP]":
-            sw = _safe_run([*pfx, "swapoff", f"/dev/{dev_name}"], "swapoff")
-            if sw.returncode != 0:
-                detail = (sw.stderr or sw.stdout).strip()
-                raise DiskEngineError(
-                    ERR_DEVICE_BUSY, f"Failed to disable swap /dev/{dev_name}: {detail}"
-                )
-            continue
-        um = _safe_run([*pfx, "umount", mp], "umount")
-        if um.returncode != 0:
-            detail = (um.stderr or um.stdout).strip()
-            raise DiskEngineError(ERR_DEVICE_BUSY, f"Failed to unmount {mp}: {detail}")
-
-    still_mounted = _list_device_mounts(dev_name)
-    if still_mounted:
-        raise DiskEngineError(
-            ERR_DEVICE_BUSY,
-            f"Device /dev/{dev_name} is still mounted at {', '.join(still_mounted)}.",
-        )
+    mountpoints.sort(key=lambda p: (p.count("/"), len(p)), reverse=True)
+    for mp in mountpoints:
+        umount_res = _safe_run([*pfx, "umount", mp], "umount")
+        if umount_res.returncode != 0:
+            err_msg = (umount_res.stderr or umount_res.stdout).strip()
+            raise DiskEngineError(ERR_DEVICE_BUSY, f"Failed to unmount {mp}: {err_msg}")
 
 
 def reload_kernel_partition_table(disk_name: str) -> None:
@@ -224,5 +202,4 @@ def reload_kernel_partition_table(disk_name: str) -> None:
     validate_dev_name(disk_name)
     pfx = priv_prefix()
     _safe_run([*pfx, "partprobe", f"/dev/{disk_name}"], "partprobe")
-    _safe_run([*pfx, "partx", "-u", f"/dev/{disk_name}"], "partx")
-    _safe_run([*pfx, "udevadm", "settle"], "udevadm")
+    _safe_run([*pfx, "udevadm", "settle", "--timeout=4"], "udevadm")
