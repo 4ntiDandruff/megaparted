@@ -89,12 +89,14 @@ class AllocateDialog(ThemedDialog):
         for seg in disk.layout:
             if seg.is_unallocated or seg.name == target.name:
                 continue
-            bounds = get_resize_bounds(seg, probe_used=False)
-            spare_mb = max(0, bounds.curr_mb - bounds.min_mb) if bounds.supported else 0
+            bounds = get_resize_bounds(seg, probe_used=not seg.is_virtual)
             if not bounds.supported:
                 continue
-            if spare_mb == 0 and seg.fs_used is None:
-                spare_mb = max(0, (seg.size // MIB) - MIN_RESIZE_MB)
+            spare_mb = (
+                max(0, bounds.curr_mb - bounds.min_mb)
+                if bounds.can_shrink
+                else (max(0, (seg.size // MIB) - MIN_RESIZE_MB) if seg.is_virtual else 0)
+            )
             if spare_mb >= MIN_RESIZE_MB:
                 self._donor_max[seg.name] = spare_mb
                 self.combo_donor.addItem(

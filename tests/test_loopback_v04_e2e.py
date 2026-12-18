@@ -132,3 +132,66 @@ def test_v04_disk_clone_smart_partclone_and_partition_recovery(
     # 5. Read-only UEFI NVRAM entries parse cleanly on UEFI host
     efi_state = read_uefi_entries()
     assert len(efi_state.entries) >= 1
+
+
+@pytest.mark.loopback
+def test_v04_audit_mounted_btrfs_ntfs_uuid_and_allocate(loop_pair: tuple[str, str]) -> None:
+    from megaparted.core.errors import DiskEngineError
+    from megaparted.core.ops_advanced import allocate_free_space_task
+    from megaparted.core.ops_diagnostics import check_filesystem_task
+    from megaparted.core.ops_windows import list_windows_sam_users
+
+    src, dst = loop_pair
+
+    # 1. NTFS Smart PartClone regenerates NTFS volume UUID + mounted ntfs-3g SAM scan reuses mount
+    wipe_and_init_table(src, pttype="gpt")
+    wipe_and_init_table(dst, pttype="gpt")
+    create_partition_task(src, 1 * MIB, 60, "ntfs", "WINSRC", 108 * MIB)
+    src_p1 = f"{src}p1"
+    h_nt = _write_and_hash(src_p1, os.urandom(512 * 1024))
+    src_nt_uuid = _lsblk_field(src_p1, "UUID")
+
+    d_dst = next(d for d in scan_all_disks({dst}) if d.name == dst)
+    gap = next(s for s in d_dst.layout if s.is_unallocated)
+    res_nt = clone_partition_task(
+        src_p1, dst, (gap.start_b, gap.end_b), "smart", lambda _s: None, threading.Event(), True
+    )
+    assert res_nt.finished and not res_nt.cancelled
+    dst_p1 = f"{dst}p1"
+    assert _read_hash(dst_p1) == h_nt
+    assert _lsblk_field(dst_p1, "UUID") != src_nt_uuid
+
+    mnt_nt = tempfile.mkdtemp(prefix="mp_v04_nt_", dir="/tmp")
+    try:
+        subprocess.run(
+            ["sudo", "-n", "mount", "-t", "ntfs-3g", f"/dev/{src_p1}", mnt_nt], check=True
+        )
+        with pytest.raises(DiskEngineError) as exc_sam:
+            list_windows_sam_users(src_p1)
+        assert "No Windows/System32/config/SAM" in exc_sam.value.message
+    finally:
+        subprocess.run(["sudo", "-n", "umount", mnt_nt], capture_output=True)
+        Path(mnt_nt).rmdir()
+
+    # 2. Mounted BTRFS read-only check passes cleanly via --readonly --force
+    wipe_and_init_table(dst, pttype="gpt")
+    create_partition_task(dst, 1 * MIB, 134, "btrfs", "BTRCHK", 138 * MIB)
+    mnt_bt = tempfile.mkdtemp(prefix="mp_v04_bt_", dir="/tmp")
+    try:
+        subprocess.run(["sudo", "-n", "mount", f"/dev/{dst_p1}", mnt_bt], check=True)
+        chk = check_filesystem_task(dst_p1, "btrfs", repair=False)
+        assert chk.ok is True
+    finally:
+        subprocess.run(["sudo", "-n", "umount", mnt_bt], capture_output=True)
+        Path(mnt_bt).rmdir()
+
+    # 3. Allocate Free Space on adjacent partitions preserves SHA-256 on both
+    wipe_and_init_table(dst, pttype="gpt")
+    create_partition_task(dst, 1 * MIB, 75, "ext4", "AL1", 138 * MIB)
+    create_partition_task(dst, 76 * MIB, 50, "ext4", "AL2", 138 * MIB)
+    dp1, dp2 = f"{dst}p1", f"{dst}p2"
+    ha1 = _write_and_hash(dp1, os.urandom(512 * 1024))
+    ha2 = _write_and_hash(dp2, os.urandom(512 * 1024))
+    allocate_free_space_task(dst, dp1, dp2, 25)
+    assert _read_hash(dp1) == ha1
+    assert _read_hash(dp2) == ha2

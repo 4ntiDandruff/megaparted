@@ -180,3 +180,32 @@ def test_surface_test_progress_cancel_event() -> None:
         res = run_surface_test("sdb", on_progress=seen.append, cancel_event=cancel)
         assert res.cancelled is True
         assert res.finished is True
+
+
+def test_check_filesystem_btrfs_uses_force_and_mounted_ntfs_gives_clear_message() -> None:
+    seen: list[list[str]] = []
+
+    def fake_btrfs(argv: list[str], **_kw: object) -> CompletedProcess[str]:
+        seen.append(list(argv))
+        return CompletedProcess(argv, 0, "no errors found", "")
+
+    with (
+        patch("megaparted.core.ops_diagnostics.check_sudo_ready"),
+        patch("megaparted.core.ops_diagnostics.subprocess.run", side_effect=fake_btrfs),
+    ):
+        res_b = check_filesystem_task("sdb1", "btrfs", repair=False)
+        assert res_b.ok is True
+        assert "--force" in seen[-1] and "--readonly" in seen[-1]
+
+    with (
+        patch("megaparted.core.ops_diagnostics.check_sudo_ready"),
+        patch(
+            "megaparted.core.ops_diagnostics.subprocess.run",
+            return_value=CompletedProcess(
+                ["ntfsfix"], 1, "Refusing to operate on read-write mounted device /dev/sdb2.", ""
+            ),
+        ),
+    ):
+        res_n = check_filesystem_task("sdb2", "ntfs", repair=False)
+        assert res_n.ok is False
+        assert "mounted read-write" in res_n.summary

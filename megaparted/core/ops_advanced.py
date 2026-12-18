@@ -143,6 +143,13 @@ def merge_partitions_task(
     try:
         run_checked([*pfx, "mount", f"/dev/{target_part}", str(mnt_t)], "Mount target partition")
         run_checked([*pfx, "mount", "-o", "ro", f"/dev/{donor}", str(mnt_d)], "Mount donor")
+        t_free = shutil.disk_usage(mnt_t).free
+        d_actual = shutil.disk_usage(mnt_d).used
+        if d_actual > 0 and t_free < (d_actual + 8 * MIB):
+            raise DiskEngineError(
+                ERR_INSUFFICIENT_FREE_DATA,
+                "Target partition lacks free space for donor data before merging.",
+            )
         dest_dir = mnt_t / folder_clean
         run_checked([*pfx, "mkdir", "-p", str(dest_dir)], "Create merge folder")
         run_checked([*pfx, "cp", "-a", f"{mnt_d}/.", str(dest_dir)], "Copy files from donor")

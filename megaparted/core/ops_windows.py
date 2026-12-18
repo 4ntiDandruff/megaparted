@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -77,54 +78,67 @@ def _find_case_insensitive_path(base: Path, parts: tuple[str, ...]) -> Path | No
 
 
 def _c_env() -> dict[str, str]:
-    env = dict(os.environ)
-    env["LC_ALL"] = "C"
-    return env
+    return {**os.environ, "LC_ALL": "C"}
+
+
+def _existing_mountpoint(partition: str) -> str | None:
+    res = subprocess.run(
+        ["lsblk", "-J", "-o", "MOUNTPOINTS", f"/dev/{partition}"], capture_output=True, text=True
+    )
+    if res.returncode != 0:
+        return None
+    try:
+        devs = json.loads(res.stdout).get("blockdevices", [])
+    except json.JSONDecodeError:
+        return None
+    for d in devs:
+        for mp in d.get("mountpoints") or []:
+            if isinstance(mp, str) and mp and mp != "[SWAP]":
+                return mp
+    return None
 
 
 def list_windows_sam_users(partition: str) -> list[WindowsUserEntry]:
-    """Mount an NTFS partition read-only and list local Windows SAM users via chntpw."""
+    """List local Windows SAM users via chntpw (reuses existing mount if already mounted)."""
     validate_dev_name(partition)
     check_sudo_ready()
     chntpw_bin = find_tool("chntpw")
     if not chntpw_bin:
         raise DiskEngineError(ERR_TOOL_FAILED, "chntpw is not installed (install chntpw).")
 
-    pfx = priv_prefix()
-    tmp_mnt = tempfile.mkdtemp(prefix="mp_sam_ro_", dir="/tmp")
+    pfx, existing_mp = priv_prefix(), _existing_mountpoint(partition)
+    tmp_mnt = "" if existing_mp else tempfile.mkdtemp(prefix="mp_sam_ro_", dir="/tmp")
+    scan_root = existing_mp or tmp_mnt
     try:
-        mnt_res = subprocess.run(
-            [*pfx, "mount", "-t", "ntfs-3g", "-o", "ro", f"/dev/{partition}", tmp_mnt],
-            capture_output=True, text=True,
-        )
-        if mnt_res.returncode != 0:
-            mnt_res = subprocess.run(
-                [*pfx, "mount", "-o", "ro", f"/dev/{partition}", tmp_mnt],
+        if tmp_mnt:
+            mr = subprocess.run(
+                [*pfx, "mount", "-t", "ntfs-3g", "-o", "ro", f"/dev/{partition}", tmp_mnt],
                 capture_output=True, text=True,
             )
-        if mnt_res.returncode != 0:
-            raise DiskEngineError(
-                ERR_TOOL_FAILED,
-                f"Failed to mount /dev/{partition} read-only: {mnt_res.stderr.strip()}",
-            )
-
+            if mr.returncode != 0:
+                mr = subprocess.run(
+                    [*pfx, "mount", "-o", "ro", f"/dev/{partition}", tmp_mnt],
+                    capture_output=True, text=True,
+                )
+            if mr.returncode != 0:
+                raise DiskEngineError(
+                    ERR_TOOL_FAILED, f"Failed to mount /dev/{partition} RO: {mr.stderr.strip()}"
+                )
         sam_path = _find_case_insensitive_path(
-            Path(tmp_mnt), ("Windows", "System32", "config", "SAM")
+            Path(scan_root), ("Windows", "System32", "config", "SAM")
         )
         if sam_path is None:
             raise DiskEngineError(
-                ERR_TOOL_FAILED,
-                f"No Windows/System32/config/SAM hive found on /dev/{partition}.",
+                ERR_TOOL_FAILED, f"No Windows/System32/config/SAM hive found on /dev/{partition}."
             )
-
         res = subprocess.run(
-            [*pfx, chntpw_bin, "-l", str(sam_path)],
-            capture_output=True, text=True, env=_c_env(),
+            [*pfx, chntpw_bin, "-l", str(sam_path)], capture_output=True, text=True, env=_c_env()
         )
         return parse_chntpw_users(res.stdout)
     finally:
-        subprocess.run([*pfx, "umount", tmp_mnt], capture_output=True)
-        cleanup_root_dir(tmp_mnt)
+        if tmp_mnt:
+            subprocess.run([*pfx, "umount", tmp_mnt], capture_output=True)
+            cleanup_root_dir(tmp_mnt)
 
 
 def reset_windows_user_password(
@@ -166,8 +180,7 @@ def reset_windows_user_password(
             )
         if mnt_res.returncode != 0:
             raise DiskEngineError(
-                ERR_TOOL_FAILED,
-                f"Failed to mount /dev/{partition} read-write: {mnt_res.stderr.strip()}",
+                ERR_TOOL_FAILED, f"Failed to mount /dev/{partition} RW: {mnt_res.stderr.strip()}"
             )
 
         cfg_dir = _find_case_insensitive_path(Path(tmp_mnt), ("Windows", "System32", "config"))
@@ -194,12 +207,7 @@ def reset_windows_user_password(
                 capture_output=True,
             )
 
-        steps: list[str] = []
-        if clear_password:
-            steps.append("1")
-        if unlock_account:
-            steps.append("2")
-        steps.extend(["q", "y"])
+        steps = (["1"] if clear_password else []) + (["2"] if unlock_account else []) + ["q", "y"]
         stdin_seq = "\n".join(steps) + "\n"
 
         run = subprocess.run(
@@ -207,14 +215,9 @@ def reset_windows_user_password(
             input=stdin_seq, capture_output=True, text=True, env=_c_env(),
         )
         if run.returncode not in (0, 2):
-            raise DiskEngineError(
-                ERR_TOOL_FAILED, f"chntpw failed (rc={run.returncode}): {run.stderr.strip()}"
-            )
+            raise DiskEngineError(ERR_TOOL_FAILED, f"chntpw failed (rc={run.returncode}).")
         subprocess.run(["sync"], capture_output=True)
-        return (
-            f"Updated Windows account 0x{clean_rid} on /dev/{partition} "
-            f"(Backup saved: {sam_bak.name})"
-        )
+        return f"Updated account 0x{clean_rid} on /dev/{partition} (Backup: {sam_bak.name})"
     finally:
         subprocess.run([*pfx, "umount", tmp_mnt], capture_output=True)
         cleanup_root_dir(tmp_mnt)

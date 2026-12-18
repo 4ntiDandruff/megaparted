@@ -135,7 +135,7 @@ def check_filesystem_task(partition: str, fstype: str, repair: bool = False) -> 
     elif fs == "btrfs":
         if repair:
             raise DiskEngineError(ERR_UNSUPPORTED_FS, "BTRFS only supports read-only check.")
-        cmd, ok_codes = [*pfx, "btrfs", "check", "--readonly", dev_path], {0}
+        cmd, ok_codes = [*pfx, "btrfs", "check", "--readonly", "--force", dev_path], {0}
     else:
         raise DiskEngineError(
             ERR_UNSUPPORTED_FS, f"Filesystem check is not supported for {fstype or 'RAW'}."
@@ -153,6 +153,11 @@ def check_filesystem_task(partition: str, fstype: str, repair: bool = False) -> 
             f"Filesystem /dev/{partition} repaired cleanly"
             if repaired
             else f"No filesystem errors found on /dev/{partition}"
+        )
+    elif fs == "ntfs" and "read-write mounted" in output.lower():
+        summary = (
+            f"/dev/{partition} is mounted read-write; unmount it (or enable Repair "
+            "on non-OS disk) to check NTFS."
         )
     else:
         summary = f"Filesystem errors detected on /dev/{partition} (exit {res.returncode})"

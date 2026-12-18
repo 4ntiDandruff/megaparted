@@ -100,3 +100,33 @@ def test_validate_bitlocker_secret() -> None:
     with pytest.raises(DiskEngineError) as exc_empty:
         validate_bitlocker_secret("   ", use_user_password=True)
     assert exc_empty.value.code == ERR_INVALID_DEVICE
+
+
+def test_list_windows_sam_reuses_existing_mount_without_remounting(tmp_path) -> None:
+    import json
+
+    from megaparted.core.ops_windows import list_windows_sam_users
+
+    cfg = tmp_path / "Windows" / "System32" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "SAM").write_bytes(b"regf")
+
+    lsblk_json = json.dumps({"blockdevices": [{"mountpoints": [str(tmp_path)]}]})
+    chntpw_out = "| 03e9 | BenchUser | ADMIN | |\n"
+    seen_cmds: list[list[str]] = []
+
+    def fake_run(argv: list[str], **_kw: object) -> CompletedProcess[str]:
+        seen_cmds.append(list(argv))
+        if "lsblk" in argv:
+            return CompletedProcess(argv, 0, lsblk_json, "")
+        return CompletedProcess(argv, 0, chntpw_out, "")
+
+    with (
+        patch("megaparted.core.ops_windows.check_sudo_ready"),
+        patch("megaparted.core.ops_windows.find_tool", return_value="/usr/sbin/chntpw"),
+        patch("megaparted.core.ops_windows.subprocess.run", side_effect=fake_run),
+    ):
+        users = list_windows_sam_users("sdb1")
+
+    assert len(users) == 1 and users[0].username == "BenchUser"
+    assert not any("mount" in c for c in seen_cmds)

@@ -156,6 +156,8 @@ def prompt_staged_action(
             return None, ""
         new_start_b, new_size_mb = dlg.values()
         moved = abs(new_start_b - part.start_b) >= MIB
+        if not moved and abs(new_size_mb - bounds.curr_mb) < 1:
+            return None, ""
         op_type = "move" if moved else "resize"
         desc = (
             f"Move & Resize {part.name} -> {new_size_mb} MB"

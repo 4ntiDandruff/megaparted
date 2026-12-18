@@ -182,6 +182,10 @@ def clone_partition_task(
                 subprocess.run(
                     [*pfx, "btrfstune", "-f", "-u", f"/dev/{dst_part}"], capture_output=True
                 )
+            elif src_fs == "ntfs":
+                subprocess.run(
+                    [*pfx, "ntfslabel", "--new-serial", f"/dev/{dst_part}"], capture_output=True
+                )
         d_name, _ = split_part_name(dst_part)
         reload_kernel_partition_table(d_name)
     return res
