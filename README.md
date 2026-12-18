@@ -1,77 +1,69 @@
 # MegaParted
 
-MegaParted adalah pengelola partisi disk desktop native Linux berbasis PyQt6 dengan antarmuka 2D flat matte berorientasi meja servis perangkat keras. Aplikasi ini berjalan langsung tanpa ketergantungan webview, browser headless, maupun server HTTP lokal untuk efisiensi resource maksimum.
+Pengelola partisi disk desktop native Linux berbasis PyQt6 untuk meja servis perangkat keras. Berjalan langsung di atas utilitas block kernel Linux tanpa browser, webview, atau server HTTP lokal.
 
----
-
-## Arsitektur Sistem
+## Topologi Sistem
 
 ```text
-[ Linux Kernel Block Subsystem ] (/dev/sd*, /dev/nvme*, /dev/mmcblk*)
-              │
-              ▼ (Utilitas Sistem: lsblk, parted, wipefs, mkfs, blkid, udevadm)
-       [ disk_engine.py ]  ── Backend partisi native (Verifikasi & Proteksi OS)
-              │
-              ▼ (Event Driven / Qt Signals)
-       [ main_qt.py ]      ── Antarmuka PyQt6 Native (Hälsa 2D Flat Matte)
-              │
-              ▼ (Wayland / X11 Compositor)
-       [ Layar Tampilan Meja Kerja ]
+[ Desktop Launcher / ./launch.sh ]
+        |
+        v
+[ megaparted/ui/ (PyQt6 Fusion, 100% Borderless OLED) ]
+        |  Qt Signals (non-blocking)
+        v
+[ megaparted/workers/ (QThread: ScanWorker & QueueWorker) ]
+        |  Validated QueuedOp & Typed DiskEngineError
+        v
+[ megaparted/core/ (safety, scanner, ops_partition, ops_resize, queue_validator) ]
+        |  subprocess.run(argv, shell=False) + sudo -n
+        v
+[ Linux Kernel Block Subsystem (/dev/sd*, /dev/nvme*, /dev/mmcblk*) ]
 ```
 
-MegaParted menerapkan prinsip Single Drive Focus: panel kiri memuat daftar drive fisik terdeteksi, sementara panel kanan menyajikan diagram partisi visual, tombol aksi taktil kontras tinggi, dan tabel rincian volume secara terpadu dalam satu kartu tunggal tanpa tumpuk-tumpuk jendela dialog berlebih.
+## Fitur Utama
 
----
+- **Single Drive Focus**: daftar drive fisik murni (`TYPE=disk`, skip `zram`/`loop`) dipisahkan jelas antara USB removable, internal, dan disk sistem OS.
+- **Operasi Lengkap**: Wipe & Inisialisasi Tabel Partisi (`GPT`, `MBR/msdos`, `Raw` + opsional zero-fill 10 MiB), Create Partition (offset byte presisi + auto-format), Format (`FAT32`, `exFAT`, `NTFS`, `EXT4`), Resize aman (`EXT2/3/4`, `NTFS`), Ganti Label (`FAT32`, `exFAT`, `NTFS`, `EXT2/3/4`), dan Hapus Partisi.
+- **Antrean Non-Blocking & Undo**: eksekusi di `QThread` terpisah dengan log langsung, matriks anti-konflik antrean, hapus item instan dengan bar `Undo` inline 6 detik, dan satu gerbang konfirmasi fisik sebelum tulis ke disk.
+- **Proteksi Whole-OS-Disk**: melacak partisi hingga disk induk (`PKNAME`) dan memblokir seluruh operasi mutasi jika memuat `/`, `/boot`, `/boot/efi`, atau `[SWAP]`.
 
-## Pohon Direktori
+## Tech Stack & Prasyarat
+
+- **OS & Runtime**: Linux x86_64 (X11/Wayland), Python 3.10+, `python3-pyqt6` (Qt6 `Fusion`).
+- **Utilitas Sistem**: `util-linux` (`lsblk`, `wipefs`), `parted`, `e2fsprogs` (`mkfs.ext4`, `e2label`, `e2fsck`, `dumpe2fs`, `resize2fs`), `dosfstools` (`mkfs.vfat`, `fatlabel`), `ntfs-3g` (`mkfs.ntfs`, `ntfslabel`, `ntfsinfo`, `ntfsresize`), `exfatprogs` (`mkfs.exfat`, `exfatlabel`), `udev` (`udevadm`), serta akses `sudo -n`.
+- **Dev & Gate**: `python3-pytest`, `ruff`, `xvfb-run`.
+
+## Struktur Proyek
 
 ```text
 megaparted/
-├── disk_engine.py   # Backend operasi disk & partisi native Linux
-├── launch.sh        # Skrip peluncur desktop environment Wayland/X11
-├── main_qt.py       # Antarmuka desktop PyQt6 (Hälsa 2D Flat Matte)
-├── CHANGELOG.md     # Catatan rilis dan riwayat pembaruan versi
-├── README.md        # Dokumentasi arsitektur dan panduan penggunaan
-└── .gitignore       # Konfigurasi pengabaian artefak dan dependensi
+|-- blueprint.md              # Kontrak arsitektur v0.2.0
+|-- pyproject.toml            # Konfigurasi ruff & pytest
+|-- launch.sh                 # Peluncur desktop Wayland/X11
+|-- scripts/check.sh          # Gate lint, compile, <300L, R3 UI, OPSEC & pytest
+|-- megaparted/
+|   |-- __main__.py           # Entrypoint `python3 -m megaparted`
+|   |-- core/                 # errors, models, safety, scanner, queue_validator, ops_*
+|   |-- workers/              # ScanWorker & QueueWorker (QThread)
+|   \-- ui/                   # PyQt6 100% borderless OLED (theme, icons, dialogs, panels)
+\-- tests/                    # Unit, UI smoke, worker, loopback E2E, dan Break-It Pass
 ```
 
----
-
-## Prasyarat Lingkungan
-
-- **Sistem Operasi**: Linux x86_64 dengan display server Wayland atau X11
-- **Python**: Versi 3.10 atau lebih baru
-- **Dependensi GUI**: `python3-pyqt6`
-- **Utilitas Sistem Linux**:
-  - `util-linux` (`lsblk`, `wipefs`, `partx`, `blkid`)
-  - `parted` (`parted`)
-  - `e2fsprogs` (`mkfs.ext4`, `e2label`)
-  - `dosfstools` (`mkfs.fat`, `fatlabel`)
-  - `ntfs-3g` (`mkfs.ntfs`, `ntfslabel`)
-  - `udev` (`udevadm`)
-
----
-
-## Panduan Instalasi & Eksekusi
-
-1. Berikan hak akses eksekusi pada launcher:
-   ```bash
-   chmod +x launch.sh
-   ```
-
-2. Jalankan aplikasi:
-   ```bash
-   ./launch.sh
-   ```
-
-Aplikasi secara otomatis mendeteksi socket Wayland aktif (`wayland-0`) dan melakukan fallback ke X11 jika Wayland tidak tersedia.
-
----
-
-## Smoke Test Terminal
-
-Verifikasi integritas modul backend dan ketersediaan drive fisik melalui satu baris perintah:
+## Menjalankan & Verifikasi
 
 ```bash
-python3 -c "import disk_engine; print(f'MegaParted v{disk_engine.__version__} Engine OK | Physical Disks: {len(disk_engine.scan_all_disks())}')"
+chmod +x launch.sh
+./launch.sh
 ```
+
+Smoke test read-only & gate kualitas:
+
+```bash
+python3 -c "from megaparted.core.scanner import scan_all_disks; print('Disks:', len(scan_all_disks()))"
+xvfb-run -a ./scripts/check.sh
+xvfb-run -a ./scripts/check.sh --e2e
+```
+
+## Lisensi & Atribusi
+
+Dilisensikan di bawah **MIT License** (c) 2026 Hizam Nahari / Megapass Intra Solusindo. Lihat berkas `LICENSE`. Nama perangkat lunak sistem Linux pihak ketiga (`GNU Parted`, `util-linux`, `e2fsprogs`, `ntfs-3g`, `dosfstools`, `exfatprogs`, `PyQt6`/`Qt`) disebutkan untuk tujuan kompatibilitas (*nominative fair use*) tanpa afiliasi resmi.

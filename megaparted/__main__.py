@@ -20,7 +20,9 @@ def _bootstrap_display_env() -> None:
     if not os.environ.get("WAYLAND_DISPLAY") and not os.environ.get("DISPLAY"):
         os.environ["DISPLAY"] = ":0"
     if not os.environ.get("QT_QPA_PLATFORM"):
-        os.environ["QT_QPA_PLATFORM"] = "wayland;xcb"
+        os.environ["QT_QPA_PLATFORM"] = (
+            "wayland;xcb" if os.environ.get("WAYLAND_DISPLAY") else "xcb"
+        )
 
 
 def main(argv: list[str] | None = None) -> int:

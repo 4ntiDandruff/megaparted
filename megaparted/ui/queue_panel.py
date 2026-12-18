@@ -54,7 +54,7 @@ class QueuePanel(QFrame):
         self.btn_clear.setStyleSheet(
             f"QPushButton {{ background: transparent; color: {COLORS['danger_ink']}; "
             "border: none; font-size: 12px; font-weight: 600; padding: 4px 8px; "
-            "min-height: 28px; border-radius: 8px; }}"
+            "min-height: 28px; border-radius: 8px; }"
             f"QPushButton:hover {{ background-color: {COLORS['danger_bg']}; }}"
         )
         self.btn_clear.clicked.connect(self._on_clear_clicked)
@@ -95,7 +95,7 @@ class QueuePanel(QFrame):
         self.btn_undo.setStyleSheet(
             f"QPushButton {{ background-color: {COLORS['accent']}; color: {COLORS['ink']}; "
             "border: none; border-radius: 8px; padding: 0 10px; min-height: 32px; "
-            "font-size: 12px; font-weight: 700; }}"
+            "font-size: 12px; font-weight: 700; }"
             f"QPushButton:hover {{ background-color: {COLORS['accent_hover']}; }}"
         )
         self.btn_undo.clicked.connect(self._on_undo_clicked)
@@ -149,7 +149,7 @@ class QueuePanel(QFrame):
             row = QFrame(self.list_host)
             row.setStyleSheet(
                 f"QFrame {{ background-color: {COLORS['surface']}; "
-                "border: none; border-radius: 10px; }}"
+                "border: none; border-radius: 10px; }"
             )
             rl = QHBoxLayout(row)
             rl.setContentsMargins(10, 6, 6, 6)

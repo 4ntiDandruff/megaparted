@@ -3,21 +3,30 @@
 Semua perubahan penting pada proyek ini dicatat dalam berkas ini.
 Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mematuhi [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-18
+
+### Added
+- Arsitektur clean-room modular `megaparted/` (`core/`, `workers/`, `ui/`) dengan seluruh berkas sumber `<300` baris dan kode error mesin terstruktur (`ERR_*`).
+- Worker asinkron `QThread` (`ScanWorker`, `QueueWorker`) + `ProgressDialog` live log dan penanganan gagal parsial (berhenti aman + ringkasan + refresh otomatis).
+- `WipeInitDialog` & `wipe_and_init_table` terpadu (`GPT`, `MBR/msdos`, atau `Raw/none` + opsional zero-fill 10 MiB) serta penanganan visual drive tanpa tabel partisi.
+- Dukungan penuh `exfat` termasuk `exfatlabel` dan pemetaan `parted` `exfat -> ntfs` sebelum `mkfs.exfat`.
+- `QueuePanel` dengan matriks anti-konflik (`queue_validator`), hapus item instan + bar `Undo` inline 6 detik, dan `ConfirmApplyDialog` tunggal sebelum eksekusi fisik.
+- Gerbang kualitas `./scripts/check.sh` (`ruff`, `pytest`, `<300L`, R3 UI borderless check, pemindai OPSEC), suite E2E loopback `/tmp/*.img` (`--e2e`), Break-It Pass (`tests/test_breakit.py`), serta `LICENSE` MIT.
+
+### Changed
+- Antarmuka PyQt6 dirombak total menjadi 100% Borderless Solid Matte OLED (`Fusion`, palet WCAG terverifikasi, radius konsentris, ikon solid inline SVG 24x24, chevron `QPixmap` in-memory tanpa berkas `/tmp`).
+- Refresh drive mempertahankan seleksi disk dan partisi aktif; `Ganti Label` dinonaktifkan otomatis untuk filesystem yang belum didukung.
+
+### Fixed
+- `unmount_device` kini melepas seluruh mountpoint anak secara rekursif terdalam lebih dulu sebelum `wipe` atau `change_label`.
+- Parser `resize2fs -P` menggunakan regex ketat dikalikan `Block size` aktual `dumpe2fs -h`, dan `get_resize_bounds` menonaktifkan shrink bila ruang terpakai tidak terbaca.
+- `split_part_name` dan `validate_dev_name` menutup celah newline trailing (`\Z`) dan menolak nama disk utuh (`nvme0n1`, `mmcblk0`, `loop0`).
+- Penanganan disk MBR (`lsblk PTTYPE=dos`) dengan batas aman 4 partisi primary serta batas minimum `36 MiB` untuk `FAT32`.
+
+### Removed
+- Berkas monolit legacy `main_qt.py` (1.513 baris) dan `disk_engine.py` (705 baris); tetap tersimpan pada tag arsip `v0.1.0-legacy`.
+
 ## [0.1.0] - 2026-11-30
 
 ### Added
-- Inisialisasi awal arsitektur desktop native Linux MegaParted v0.1.0 berbasis PyQt6 murni tanpa runtime browser/webview.
-- Desain antarmuka 2D Flat Matte mengadaptasi Hälsa Design System dengan konsolidasi kartu tunggal anti-tumpuk, tombol aksi taktil kontras tinggi, dan diagram visual proporsional.
-- Backend `disk_engine.py` untuk deteksi drive fisik murni (`lsblk -d`) terpisah dari partisi anak.
-- Dukungan operasi partisi Linux:
-  - Pembuatan partisi baru (`parted mkpart` terintegrasi format otomatis).
-  - Penghapusan partisi terpilih (`parted rm`).
-  - Format ulang volume (dukungan sistem berkas EXT4, FAT32, dan NTFS).
-  - Pengubahan label volume (`e2label`, `fatlabel`, `ntfslabel`) dengan validasi panjang karakter ketat.
-  - Inisialisasi partition table baru (GPT dan MBR/DOS via `wipefs` & `parted mklabel`).
-- Launcher mandiri `launch.sh` dengan auto-detection environment Wayland dan X11 fallback.
-
-### Security
-- Sekring proteksi `is_system_device` untuk memblokir operasi manipulasi partisi pada drive sistem operasi aktif (`/`, `/boot`, `/boot/efi`).
-- Sanitasi input nama perangkat dan sanitasi string karakter label sistem berkas untuk mencegah injeksi argumen CLI.
-- Sinkronisasi otomatis kernel partition table pasca modifikasi via `partprobe` dan `udevadm settle`.
+- Rilis awal MegaParted v0.1.0 desktop native Linux PyQt6 dengan backend `disk_engine.py`, antarmuka *Single Drive Focus*, dan proteksi `is_system_device`.

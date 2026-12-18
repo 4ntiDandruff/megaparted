@@ -67,7 +67,7 @@ class DriveWorkspacePanel(QWidget):
         info_v.addWidget(self.lbl_drive_meta)
         dh.addLayout(info_v, 1)
 
-        self.btn_wipe_disk = QPushButton(" Wipe & Inisialisasi", self.card_header)
+        self.btn_wipe_disk = QPushButton(" Wipe && Inisialisasi", self.card_header)
         self.btn_wipe_disk.setObjectName("dangerBtn")
         self.btn_wipe_disk.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wipe_disk.clicked.connect(self.wipeRequested.emit)
