@@ -45,4 +45,25 @@ def route_wave2_action(win: MainWindow, action_key: str) -> bool:
         if dlg_e.did_mutate:
             win.start_scan()
         return True
+    if action_key == "space_analyzer":
+        from megaparted.ui.dialogs_analyzer import DiskSpaceAnalyzerDialog
+        mp = part.mountpoints[0] if (part and part.mountpoints) else ""
+        DiskSpaceAnalyzerDialog(mp, win).exec()
+        return True
+    if action_key == "duplicate_finder":
+        from megaparted.ui.dialogs_freeup import DuplicateFinderDialog
+        DuplicateFinderDialog("", win).exec()
+        return True
+    if action_key == "delete_large":
+        from megaparted.ui.dialogs_freeup import LargeFilesDialog
+        LargeFilesDialog("", win).exec()
+        return True
+    if action_key == "pc_cleaner":
+        from megaparted.ui.dialogs_freeup import PcCleanerDialog
+        PcCleanerDialog(win).exec()
+        return True
+    if action_key == "app_mover":
+        from megaparted.ui.dialogs_freeup import AppMoverDialog
+        AppMoverDialog(win).exec()
+        return True
     return False
