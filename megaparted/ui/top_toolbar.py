@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 
 from megaparted import __version__
 from megaparted.core.tool_caps import ToolCapabilities, missing_tool_hint
-from megaparted.ui.icons import icon_size, make_icon, render_svg_pixmap
+from megaparted.ui.icons import icon_size, make_icon, render_app_logo
 from megaparted.ui.theme import PALETTE
 
 
@@ -45,7 +45,7 @@ class TopToolbar(QFrame):
         brand = QHBoxLayout()
         brand.setSpacing(8)
         logo = QLabel()
-        logo.setPixmap(render_svg_pixmap("disk", PALETTE["accent"], 26))
+        logo.setPixmap(render_app_logo(34))
         brand.addWidget(logo)
         btxt = QVBoxLayout()
         btxt.setSpacing(0)

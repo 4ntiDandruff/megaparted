@@ -17,6 +17,7 @@ from megaparted.ui.action_sidebar import ActionSidebar
 from megaparted.ui.context_menu import build_context_menu
 from megaparted.ui.dialogs_base import ConfirmApplyDialog
 from megaparted.ui.disk_map import StackedDiskMapWidget
+from megaparted.ui.icons import app_icon
 from megaparted.ui.op_prompts import prompt_staged_action, run_immediate_action
 from megaparted.ui.progress_dialog import ExecutionProgressDialog
 from megaparted.ui.staging_state import StagingController
@@ -46,6 +47,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self.setWindowTitle(f"MegaParted {__version__} - Partition Assistant")
+        self.setWindowIcon(app_icon())
         self.resize(1320, 810)
         self.setMinimumSize(1040, 640)
         if isinstance(app := QApplication.instance(), QApplication) and not app.styleSheet():

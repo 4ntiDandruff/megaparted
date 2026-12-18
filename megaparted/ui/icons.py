@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PyQt6.QtCore import QByteArray, QSize, Qt
 from PyQt6.QtGui import QIcon, QPainter, QPixmap
 from PyQt6.QtSvg import QSvgRenderer
@@ -137,3 +139,24 @@ def make_icon(name: str, color: str = "#0F172A", size: int = 18) -> QIcon:
 def icon_size(px: int = 18) -> QSize:
     """Convenience QSize helper for toolbar and sidebar icon buttons."""
     return QSize(px, px)
+
+
+def render_app_logo(size: int = 34) -> QPixmap:
+    """Render the MegaParted brand squircle SVG into a crisp HiDPI QPixmap."""
+    svg_path = Path(__file__).resolve().parent / "svg" / "megaparted.svg"
+    pm = QPixmap(size, size)
+    pm.fill(Qt.GlobalColor.transparent)
+    if svg_path.exists():
+        renderer = QSvgRenderer(str(svg_path))
+        painter = QPainter(pm)
+        renderer.render(painter)
+        painter.end()
+    return pm
+
+
+def app_icon() -> QIcon:
+    """Return multi-size QIcon for MegaParted window titlebar and KDE taskbar."""
+    icon = QIcon()
+    for sz in (16, 24, 32, 48, 64, 128):
+        icon.addPixmap(render_app_logo(sz))
+    return icon

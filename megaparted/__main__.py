@@ -8,6 +8,7 @@ import sys
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication
 
+from megaparted.ui.icons import app_icon
 from megaparted.ui.main_window import MainWindow
 from megaparted.ui.theme import build_stylesheet
 
@@ -30,6 +31,9 @@ def main(argv: list[str] | None = None) -> int:
     """Launch MegaParted native PyQt6 Fusion desktop window."""
     _bootstrap_display_env()
     app = QApplication(sys.argv if argv is None else argv)
+    app.setApplicationName("MegaParted")
+    app.setDesktopFileName("megaparted")
+    app.setWindowIcon(app_icon())
     app.setStyle("Fusion")
     app.setFont(QFont("Ubuntu Sans", 10))
     app.setStyleSheet(build_stylesheet())

@@ -67,6 +67,9 @@ def test_theme_light_matte_borderless_and_solid_icons() -> None:
     assert "box-shadow" not in qss.lower()
     assert "backdrop-filter" not in qss.lower()
 
+    from megaparted.ui.icons import app_icon, render_app_logo
+    assert not render_app_logo(34).isNull()
+    assert not app_icon().isNull()
     for key in _SVG_PATHS:
         pm = render_svg_pixmap(key, PALETTE["accent"], 18)
         assert not pm.isNull()
