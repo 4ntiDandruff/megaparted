@@ -123,7 +123,9 @@ def handle_multi_op_dialog(win: MainWindow, action_key: str) -> bool:
     from megaparted.core.errors import DiskEngineError
     from megaparted.ui.dialogs_adjust import OneClickAdjustDialog
     from megaparted.ui.dialogs_quick import QuickPartitionDialog
-
+    from megaparted.ui.tools_router import route_wave2_action
+    if route_wave2_action(win, action_key):
+        return True
     disk, part = win._find_selected()
     if disk is None:
         return False

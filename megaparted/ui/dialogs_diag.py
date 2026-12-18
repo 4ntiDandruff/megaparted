@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRectF, Qt
-from PyQt6.QtGui import QColor, QPainter, QPaintEvent
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
-    QProgressBar,
     QPushButton,
     QTextEdit,
     QTreeWidget,
@@ -22,12 +20,10 @@ from megaparted.core.models import (
     FsCheckResult,
     PartitionInfo,
     SmartHealthInfo,
-    SurfaceTestProgress,
-    format_dec_id,
 )
 from megaparted.ui.dialogs_base import MetricCard, ThemedDialog, fmt_int
 from megaparted.ui.theme import PALETTE
-from megaparted.workers.diag_worker import FsCheckWorker, SmartWorker, SurfaceTestWorker
+from megaparted.workers.diag_worker import FsCheckWorker, SmartWorker
 
 
 class SmartHealthDialog(ThemedDialog):
@@ -192,108 +188,6 @@ class CheckPartitionDialog(ThemedDialog):
             self._worker.wait(2000)
         return True
 
-
-class _SurfaceGridWidget(QWidget):
-    """AOMEI-style 20x10 solid matte block grid showing read-only surface test results."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self._states = [0] * 200
-        self.setMinimumHeight(180)
-
-    def set_states(self, states: list[int]) -> None:
-        self._states = list(states)
-        self.update()
-
-    def paintEvent(self, _event: QPaintEvent) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(PALETTE["bg_subtle"]))
-        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), 10, 10)
-        pad, cols, rows, gap = 10, 20, 10, 4
-        cw = max(6.0, (self.width() - 2 * pad - gap * (cols - 1)) / cols)
-        ch = max(6.0, (self.height() - 2 * pad - gap * (rows - 1)) / rows)
-        colors = {0: "#CBD5E1", 1: PALETTE["success"], 2: PALETTE["danger"]}
-        for idx, st in enumerate(self._states[: cols * rows]):
-            r, c = divmod(idx, cols)
-            p.setBrush(QColor(colors.get(st, "#CBD5E1")))
-            p.drawRoundedRect(QRectF(pad + c * (cw + gap), pad + r * (ch + gap), cw, ch), 3, 3)
-        p.end()
-
-
-class SurfaceTestDialog(ThemedDialog):
-    """Read-only Disk Surface Test dialog with live 200-block grid and safe Cancel."""
-
-    def __init__(self, disk: DiskInfo, parent: QWidget | None = None) -> None:
-        super().__init__(f"Disk Surface Test - /dev/{disk.name}", width=560, parent=parent)
-        self._disk = disk
-        self._worker: SurfaceTestWorker | None = None
-        self.add_header(
-            f"Read-Only Surface Test: /dev/{disk.name}",
-            f"{disk.model or 'Storage'} ({disk.size_human}). Scans blocks read-only via badblocks.",
-        )
-
-        self.grid = _SurfaceGridWidget()
-        self.body.addWidget(self.grid)
-
-        self.pbar = QProgressBar()
-        self.pbar.setRange(0, 100)
-        self.pbar.setValue(0)
-        self.body.addWidget(self.pbar)
-
-        self.lbl_stats = QLabel("Ready to scan · Gray: Untested · Green: Healthy · Red: Bad")
-        self.lbl_stats.setObjectName("mutedLabel")
-        self.body.addWidget(self.lbl_stats)
-
-        row = QHBoxLayout()
-        row.addStretch(1)
-        self.btn_cancel = QPushButton("Close")
-        self.btn_cancel.setMinimumSize(90, 44)
-        self.btn_cancel.clicked.connect(self._on_cancel_or_close)
-        self.btn_start = QPushButton("Start")
-        self.btn_start.setObjectName("primaryBtn")
-        self.btn_start.setMinimumSize(96, 44)
-        self.btn_start.clicked.connect(self._start_scan)
-        row.addWidget(self.btn_cancel)
-        row.addWidget(self.btn_start)
-        self.body.addLayout(row)
-
-    def _start_scan(self) -> None:
-        self.btn_start.setEnabled(False)
-        self.btn_cancel.setText("Cancel Scan")
-        self.pbar.setValue(0)
-        self._worker = SurfaceTestWorker(self._disk.name, parent=self)
-        self._worker.progressUpdated.connect(self._on_progress)
-        self._worker.testFailed.connect(self._on_failed)
-        self._worker.start()
-
-    def _on_progress(self, snap: SurfaceTestProgress) -> None:
-        self.grid.set_states(snap.block_states)
-        self.pbar.setValue(int(snap.percent))
-        if snap.finished:
-            self.lbl_stats.setText(f"{snap.summary} ({format_dec_id(snap.speed_mbs, 1)} MB/s)")
-            self.btn_start.setEnabled(True)
-            self.btn_cancel.setText("Close")
-        else:
-            self.lbl_stats.setText(
-                f"{format_dec_id(snap.percent, 1)}% · "
-                f"Speed: {format_dec_id(snap.speed_mbs, 1)} MB/s · "
-                f"Bad Blocks: {snap.bad_blocks}"
-            )
-    def _on_failed(self, err: str) -> None:
-        self.lbl_stats.setText(err)
-        self.btn_start.setEnabled(True)
-        self.btn_cancel.setText("Close")
-    def _on_cancel_or_close(self) -> None:
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self.lbl_stats.setText("Cancelling surface test...")
-            return
-        self.accept()
-
-    def _cleanup_before_close(self) -> bool:
-        if self._worker is not None and self._worker.isRunning():
-            self._worker.cancel()
-            self._worker.wait(3000)
-        return True
+from megaparted.ui.dialog_surface import (  # noqa: E402
+    SurfaceTestDialog as SurfaceTestDialog,
+)
