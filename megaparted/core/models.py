@@ -1,11 +1,24 @@
-"""Immutable and structured data models for disks, partitions, resize bounds, and queue ops."""
+"""Structured data models for disks, partitions, virtual staging, diagnostics, and queue ops."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-OpType = Literal["format", "create", "resize", "label", "delete", "wipe_init"]
+OpType = Literal[
+    "format",
+    "create",
+    "resize",
+    "move",
+    "split",
+    "merge",
+    "allocate",
+    "label",
+    "flags",
+    "delete",
+    "wipe_init",
+    "convert_pt",
+]
 OpStatus = Literal["ok", "failed", "cancelled"]
 
 
@@ -26,7 +39,7 @@ def format_bytes(num_bytes: int) -> str:
 
 @dataclass
 class PartitionInfo:
-    """Physical partition or unallocated gap segment on a disk."""
+    """Physical or virtually staged partition / unallocated gap segment on a disk."""
 
     name: str
     disk: str
@@ -42,12 +55,20 @@ class PartitionInfo:
     fs_used: int | None = None
     max_resize_bytes: int = 0
     right_free_end_b: int = 0
+    left_free_start_b: int = 0
+    flags: list[str] = field(default_factory=list)
+    is_virtual: bool = False
+    pending_tag: str = ""
+    aligned_4k: bool = True
 
     def __post_init__(self) -> None:
         if self.max_resize_bytes == 0 and not self.is_unallocated:
             self.max_resize_bytes = self.size
         if self.right_free_end_b == 0:
             self.right_free_end_b = self.end_b
+        if self.left_free_start_b == 0:
+            self.left_free_start_b = self.start_b
+        self.aligned_4k = (self.start_b % 4096) == 0
 
 
 @dataclass
@@ -65,6 +86,8 @@ class DiskInfo:
     is_usb: bool = False
     is_system: bool = False
     layout: list[PartitionInfo] = field(default_factory=list)
+    smart_status: str = ""
+    pending_tag: str = ""
 
 
 @dataclass(frozen=True)
@@ -104,3 +127,49 @@ class OpResult:
     status: OpStatus
     message: str
     error_code: str | None = None
+
+
+@dataclass(frozen=True)
+class SmartHealthInfo:
+    """Parsed S.M.A.R.T. health telemetry for a SATA or NVMe disk."""
+
+    disk: str
+    model: str
+    serial: str
+    health_passed: bool | None
+    temperature_c: int | None
+    power_on_hours: int | None
+    wear_percent: int | None
+    reallocated_sectors: int | None
+    pending_sectors: int | None
+    uncorrectable_sectors: int | None
+    summary: str
+    attributes: list[tuple[str, str, str]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class FsCheckResult:
+    """Outcome of a filesystem check or repair pass."""
+
+    partition: str
+    fstype: str
+    ok: bool
+    repaired: bool
+    summary: str
+    output: str
+
+
+@dataclass(frozen=True)
+class SurfaceTestProgress:
+    """Streaming progress snapshot for read-only surface bad-block scan."""
+
+    disk: str
+    percent: float
+    blocks_done: int
+    blocks_total: int
+    bad_blocks: int
+    speed_mbs: float
+    block_states: list[int]
+    finished: bool = False
+    cancelled: bool = False
+    summary: str = ""

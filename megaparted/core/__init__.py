@@ -1,6 +1,7 @@
-"""Core disk inspection, safety guards, queue validation, and block operations."""
+"""Core disk inspection, safety guards, virtual staging, diagnostics, and block operations."""
 
 from megaparted.core.errors import (
+    ERR_CANCELLED,
     ERR_DEVICE_BUSY,
     ERR_INSUFFICIENT_FREE_DATA,
     ERR_INVALID_DEVICE,
@@ -16,14 +17,18 @@ from megaparted.core.errors import (
 )
 from megaparted.core.models import (
     DiskInfo,
+    FsCheckResult,
     OpResult,
     PartitionInfo,
     QueuedOp,
     ResizeBounds,
+    SmartHealthInfo,
+    SurfaceTestProgress,
     format_bytes,
 )
 
 __all__ = [
+    "ERR_CANCELLED",
     "ERR_DEVICE_BUSY",
     "ERR_INSUFFICIENT_FREE_DATA",
     "ERR_INVALID_DEVICE",
@@ -37,9 +42,12 @@ __all__ = [
     "ERR_UNSUPPORTED_FS",
     "DiskEngineError",
     "DiskInfo",
+    "FsCheckResult",
     "OpResult",
     "PartitionInfo",
     "QueuedOp",
     "ResizeBounds",
+    "SmartHealthInfo",
+    "SurfaceTestProgress",
     "format_bytes",
 ]

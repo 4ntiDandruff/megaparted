@@ -7,6 +7,7 @@ import pytest
 from megaparted import __version__
 from megaparted.core.errors import (
     ALL_ERROR_CODES,
+    ERR_CANCELLED,
     ERR_DEVICE_BUSY,
     ERR_INSUFFICIENT_FREE_DATA,
     ERR_INVALID_DEVICE,
@@ -31,7 +32,7 @@ from megaparted.core.models import (
 
 
 def test_version_and_error_codes() -> None:
-    assert __version__ == "0.2.1"
+    assert __version__ == "0.3.0"
     expected = {
         ERR_INVALID_DEVICE,
         ERR_SYSTEM_DISK_LOCKED,
@@ -44,14 +45,15 @@ def test_version_and_error_codes() -> None:
         ERR_QUEUE_CONFLICT,
         ERR_PART_NOT_FOUND,
         ERR_TOOL_FAILED,
+        ERR_CANCELLED,
     }
     assert expected == ALL_ERROR_CODES
 
 
 def test_disk_engine_error_structure() -> None:
-    err = DiskEngineError(ERR_SYSTEM_DISK_LOCKED, "Disk OS dilindungi")
+    err = DiskEngineError(ERR_SYSTEM_DISK_LOCKED, "OS disk locked")
     assert err.code == ERR_SYSTEM_DISK_LOCKED
-    assert err.message == "Disk OS dilindungi"
+    assert err.message == "OS disk locked"
     assert "[ERR_SYSTEM_DISK_LOCKED]" in str(err)
 
     with pytest.raises(ValueError):
@@ -78,6 +80,8 @@ def test_format_bytes_and_models() -> None:
     )
     assert part.max_resize_bytes == part.size
     assert part.right_free_end_b == part.end_b
+    assert part.left_free_start_b == part.start_b
+    assert part.aligned_4k is True
 
     disk = DiskInfo(name="sdb", path="/dev/sdb", size=104857600, size_human="100.0 MB")
     bounds = ResizeBounds(

@@ -1,4 +1,3 @@
-"""MegaParted native Linux PyQt6 partition assistant."""
+"""MegaParted - zero-bloat native PyQt6 Linux disk partition manager."""
 
-__version__ = "0.2.1"
-__all__ = ["__version__"]
+__version__ = "0.3.0"
