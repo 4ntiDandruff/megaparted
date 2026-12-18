@@ -222,24 +222,13 @@ QScrollArea {{
     border: none;
 }}
 QScrollBar:vertical, QScrollBar:horizontal {{
-    background: {p["bg_subtle"]};
-    width: 10px;
-    height: 10px;
-    border: none;
-    border-radius: 5px;
+    background: {p["bg_subtle"]}; width: 10px; height: 10px; border: none; border-radius: 5px;
 }}
 QScrollBar::handle:vertical, QScrollBar::handle:horizontal {{
-    background: #BDC7D6;
-    border-radius: 5px;
-    min-height: 28px;
+    background: #BDC7D6; border-radius: 5px; min-height: 28px;
 }}
-QScrollBar::handle:hover {{
-    background: #94A3B8;
-}}
-QScrollBar::add-line, QScrollBar::sub-line {{
-    height: 0px;
-    width: 0px;
-}}
+QScrollBar::handle:hover {{ background: #94A3B8; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0px; width: 0px; }}
 QSplitter::handle {{
     background-color: {p["bg_canvas"]};
     width: 8px;
@@ -290,4 +279,11 @@ QSlider::handle:horizontal {{
     border-radius: 9px;
     border: none;
 }}
+QTabWidget::pane {{ background: {p["bg_panel"]}; border: none; border-radius: 8px; }}
+QTabBar::tab {{
+    background: {p["bg_subtle"]}; color: {p["text_secondary"]};
+    padding: 9px 14px; border: none; border-radius: 8px; margin-right: 4px; font-weight: 600;
+}}
+QTabBar::tab:selected {{ background: {p["bg_selected"]}; color: {p["accent"]}; }}
+QTabBar::tab:hover {{ background: {p["bg_hover"]}; }}
 """

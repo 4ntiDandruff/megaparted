@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
 )
 
 from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
+from megaparted.core.tool_caps import ToolCapabilities
 from megaparted.ui.context_menu import compute_actions
 from megaparted.ui.icons import icon_size, make_icon
 from megaparted.ui.theme import PALETTE
@@ -113,9 +114,10 @@ class ActionSidebar(QFrame):
         part: PartitionInfo | None,
         priv_ok: bool,
         busy: bool,
+        caps: ToolCapabilities | None = None,
     ) -> None:
         """Rebuild contextual action buttons for the selected disk, partition, or gap."""
-        title, specs = compute_actions(disk, part, priv_ok, busy)
+        title, specs = compute_actions(disk, part, priv_ok, busy, caps)
         self.lbl_ctx_title.setText(title)
         if disk is None:
             self.lbl_target.setText("Select a disk or partition")
@@ -139,6 +141,8 @@ class ActionSidebar(QFrame):
             btn.setIcon(make_icon(spec.icon, ic_color, 18))
             btn.setIconSize(icon_size(18))
             btn.setEnabled(spec.enabled)
+            if spec.tooltip:
+                btn.setToolTip(spec.tooltip)
             btn.clicked.connect(lambda _c=False, k=spec.key: self.actionTriggered.emit(k))
             self._ops_layout.addWidget(btn)
             self._action_buttons[spec.key] = btn

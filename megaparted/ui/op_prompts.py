@@ -8,8 +8,10 @@ from PyQt6.QtWidgets import QDialog, QWidget
 
 from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
 from megaparted.core.scanner import MIB, get_resize_bounds
+from megaparted.core.tool_caps import ToolCapabilities
 from megaparted.core.virtual_engine import next_virtual_id
 from megaparted.ui.dialogs_base import PropertiesDialog
+from megaparted.ui.dialogs_clone import CloneDiskDialog, ClonePartitionDialog
 from megaparted.ui.dialogs_diag import (
     CheckPartitionDialog,
     SmartHealthDialog,
@@ -23,7 +25,9 @@ from megaparted.ui.dialogs_ops import (
     LabelDialog,
     WipeInitDialog,
 )
+from megaparted.ui.dialogs_recovery import PartitionRecoveryDialog
 from megaparted.ui.dialogs_size import CreateDialog, ResizeMoveDialog, SplitDialog
+from megaparted.ui.dialogs_windows import WindowsToolsDialog
 
 
 def _oid() -> str:
@@ -233,19 +237,41 @@ def prompt_staged_action(
 
 
 def run_immediate_action(
-    parent: QWidget, action_key: str, disk: DiskInfo, part: PartitionInfo | None
-) -> bool:
-    """Execute read-only/immediate dialog actions; return True if handled."""
+    parent: QWidget,
+    action_key: str,
+    disk: DiskInfo | None,
+    part: PartitionInfo | None,
+    all_disks: list[DiskInfo],
+    caps: ToolCapabilities,
+) -> tuple[bool, bool]:
+    """Execute immediate dialog/wizard actions; return (handled, needs_rescan)."""
+    if action_key == "win_tools":
+        WindowsToolsDialog(all_disks, caps, parent).exec()
+        return True, False
+    if disk is None:
+        return False, False
     if action_key == "properties":
         PropertiesDialog(disk, part, parent).exec()
-        return True
+        return True, False
     if action_key == "smart_health":
         SmartHealthDialog(disk, parent).exec()
-        return True
+        return True, False
     if action_key == "surface_test":
         SurfaceTestDialog(disk, parent).exec()
-        return True
+        return True, False
     if action_key == "check_fs" and part is not None and not part.is_unallocated:
         CheckPartitionDialog(disk, part, parent).exec()
-        return True
-    return False
+        return True, False
+    if action_key == "clone_disk":
+        dlg = CloneDiskDialog(disk, all_disks, parent)
+        dlg.exec()
+        return True, dlg.did_mutate
+    if action_key == "clone_part" and part is not None and not part.is_unallocated:
+        dlg_p = ClonePartitionDialog(part, all_disks, caps, parent)
+        dlg_p.exec()
+        return True, dlg_p.did_mutate
+    if action_key == "recover_part":
+        dlg_r = PartitionRecoveryDialog(disk, parent)
+        dlg_r.exec()
+        return True, dlg_r.did_mutate
+    return False, False
