@@ -74,9 +74,11 @@ ui_dir = root / "megaparted" / "ui"
 forbidden_qss = [
     (re.compile(r"box-shadow\s*:", re.I), "box-shadow forbidden"),
     (re.compile(r"backdrop-filter\s*:", re.I), "backdrop-filter forbidden"),
-    (re.compile(r"border(?:-(?:top|right|bottom|left))?\s*:\s*(?!none\b|0(?:px)?\b)", re.I), "non-zero border forbidden"),
-    (re.compile(r"outline\s*:\s*(?!none\b|0(?:px)?\b)", re.I), "non-zero outline forbidden"),
+    (re.compile(r"stroke\s*=", re.I), "wireframe SVG stroke forbidden"),
 ]
+border_prop_re = re.compile(
+    r"\b(border(?:-(?:top|right|bottom|left))?|outline)\s*:\s*([^;}\n]+)", re.I
+)
 
 if ui_dir.exists():
     for py_file in sorted(ui_dir.rglob("*.py")):
@@ -87,6 +89,11 @@ if ui_dir.exists():
         for pattern, msg in forbidden_qss:
             if pattern.search(text):
                 print(f"[!] {py_file}: {msg}")
+                failed = True
+        for m in border_prop_re.finditer(text):
+            val = m.group(2).strip().lower()
+            if val not in {"none", "0", "0px"}:
+                print(f"[!] {py_file}: non-zero {m.group(1)}: {val}")
                 failed = True
 
 if failed:
