@@ -66,4 +66,34 @@ def route_wave2_action(win: MainWindow, action_key: str) -> bool:
         from megaparted.ui.dialogs_freeup import AppMoverDialog
         AppMoverDialog(win).exec()
         return True
+    if action_key in {"backup_disk", "backup_part", "restore_image"}:
+        from megaparted.ui.dialogs_backup import BackupRestoreDialog
+        dlg_b = BackupRestoreDialog(win.staging.real_disks, action_key, win)
+        dlg_b.exec()
+        if dlg_b.did_mutate:
+            win.start_scan()
+        return True
+    if action_key == "migrate_os":
+        from PyQt6.QtWidgets import QDialog
+
+        from megaparted.ui.dialogs_backup import CloneSettingsDialog, MigrateOsDialog
+        from megaparted.ui.dialogs_clone import CloneDiskDialog
+        mdlg = MigrateOsDialog(win.staging.real_disks, win)
+        if mdlg.exec() == QDialog.DialogCode.Accepted:
+            src, tgt = mdlg.selected_disks()
+            if src and tgt:
+                CloneSettingsDialog(src, tgt, win).exec()
+                cd = CloneDiskDialog(src, win.staging.real_disks, win)
+                cd.exec()
+                if cd.did_mutate:
+                    win.start_scan()
+        return True
+    if action_key == "boot_repair":
+        from megaparted.ui.dialogs_boot_repair import BootRepairDialog
+        BootRepairDialog(win.staging.real_disks, win).exec()
+        return True
+    if action_key == "recover_data":
+        from megaparted.ui.dialogs_boot_repair import DataRecoveryDialog
+        DataRecoveryDialog(win.staging.real_disks, win).exec()
+        return True
     return False
