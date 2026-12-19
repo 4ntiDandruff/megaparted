@@ -27,6 +27,7 @@
 - Konverter in-place `NTFS <-> FAT32` (Linux tidak memiliki konverter in-place aman; operator diarahkan backup lalu format).
 - Manajemen tulis volume `Dynamic Disk` (LVM/MDADM ditampilkan read-only; partisi standar memakai disk Basic GPT/MBR).
 - Pembuat WinPE/Windows To Go berbasis Windows ADK (Linux menggunakan `Make Bootable Media` ISO-to-USB).
+- Pengujian dan dukungan penuh sesi Wayland murni (target utama workstation X11; fallback `wayland-0` bersifat best-effort tanpa target uji).
 - Runtime webview/Electron, server HTTP lokal, database SQLite lokal, atau telemetri jaringan.
 
 ## Batasan Keras
@@ -34,7 +35,6 @@
 - **Kualitas & Resource Terukur**: seluruh berkas kode `<300` baris, 100% type hints (`0` parameter tanpa anotasi di `megaparted/`), 100% patuh R3 borderless, `0` kebocoran OPSEC, `VmRSS` terukur `68.2 MB`, `0` warning stderr, dan lolos `141` tes otomatis (`135` unit/UI + `6` uji kernel loopback E2E SHA-256).
 
 ## Asumsi Belum Terverifikasi
-- Sesi Wayland murni belum diuji fisik pada workstation X11 saat ini (jalur deteksi socket `wayland-0` tersedia di `launch.sh` dan `megaparted/__main__.py`).
 - Eksekusi destruktif langsung pada hardware fisik `nvme format`, `hdparm --security-erase`, `grub-install`, dan `qemu-nbd` baru diverifikasi lewat probe kapabilitas dan tes unit ter-mock (belum dijalankan destruktif pada SSD produksi).
 
 ## Kriteria Hijau Manual Operator

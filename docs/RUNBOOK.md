@@ -75,7 +75,7 @@
   ```
 
 ## Batas Sadar (Known Limits)
-- Sesi Wayland murni belum diuji fisik pada host X11 saat ini (deteksi otomatis `wayland-0` tersedia di `launch.sh` dan `megaparted/__main__.py`).
+- Target teruji: sesi desktop Linux X11 (sesi Wayland murni di luar cakupan uji atas keputusan operator).
 - `Windows Password Reset` (`chntpw`) hanya mendukung akun lokal Windows (bukan akun Microsoft online / Windows Hello cloud).
 - `BitLocker Unlock` memerlukan Recovery Key 48-digit atau password valid dari pemilik perangkat.
 - Tidak ada konverter in-place `NTFS <-> FAT32` di Linux; gunakan Backup lalu Format Partition.
