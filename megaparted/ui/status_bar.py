@@ -125,18 +125,11 @@ def build_and_wire_window(win: MainWindow) -> list[QShortcut]:
         (tb.copyLogsClicked, lambda: copy_session_logs(win)),
         (tb.aboutClicked, lambda: open_about_dialog(win)),
         (tb.categoryActionTriggered, lambda k: route_category_action(win, k)),
-        (tb.cloneClicked, win._handle_toolbar_clone),
-        (tb.recoverClicked, lambda: win.handle_action("recover_part")),
-        (tb.winToolsClicked, lambda: win.handle_action("win_tools")),
-        (tb.healthClicked, lambda: win.handle_action("smart_health")),
-        (tb.surfaceClicked, lambda: win.handle_action("surface_test")),
-        (tb.checkClicked, lambda: win.handle_action("check_fs")),
     ):
         sig.connect(slot)
 
     win.banners.pkexecRequested.connect(win._relaunch_pkexec)
     sb.actionTriggered.connect(win.handle_action)
-    sb.wizardTriggered.connect(win._handle_wizard_click)
     sb.removeOpRequested.connect(win.remove_queued_op)
     sb.undoDeleteRequested.connect(win.undo_remove_op)
     sb.applyClicked.connect(win.apply_queue)

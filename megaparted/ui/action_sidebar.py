@@ -54,7 +54,6 @@ class ActionSidebar(QFrame):
     """Right-side AOMEI contextual panel with Pie/Disk card, ops list, queue & Inline Inspector."""
 
     actionTriggered = pyqtSignal(str)
-    wizardTriggered = pyqtSignal(str)
     removeOpRequested = pyqtSignal(str)
     undoDeleteRequested = pyqtSignal()
     applyClicked = pyqtSignal()

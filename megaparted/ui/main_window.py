@@ -222,16 +222,6 @@ class MainWindow(QMainWindow):
         except DiskEngineError as exc:
             self.banners.show_notice(str(exc), True)
 
-    def _handle_toolbar_clone(self) -> None:
-        d, p = self._find_selected()
-        if p and not p.is_unallocated and not p.is_virtual:
-            self.handle_action("clone_part")
-        elif d:
-            self.handle_action("clone_disk")
-
-    def _handle_wizard_click(self, key: str) -> None:
-        self._handle_toolbar_clone() if key == "clone" else self.handle_action(key)
-
     def handle_action(self, action_key: str) -> None:
         if self._busy:
             return

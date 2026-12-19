@@ -33,12 +33,6 @@ class TopToolbar(QFrame):
     copyLogsClicked = pyqtSignal()
     aboutClicked = pyqtSignal()
     categoryActionTriggered = pyqtSignal(str)
-    cloneClicked = pyqtSignal()
-    recoverClicked = pyqtSignal()
-    healthClicked = pyqtSignal()
-    surfaceClicked = pyqtSignal()
-    checkClicked = pyqtSignal()
-    winToolsClicked = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -57,7 +51,6 @@ class TopToolbar(QFrame):
         self.btn_clone = self.category_buttons["clone"]
         self.btn_recover = self.category_buttons["recover"]
         self.btn_wintools = self.category_buttons["tools"]
-        self.btn_health = self.btn_surface = self.btn_check = self.category_buttons["test"]
         self.update_state(pending_count=0, can_undo=False, can_redo=False, busy=False)
 
     def _build_title_strip(self) -> QFrame:
