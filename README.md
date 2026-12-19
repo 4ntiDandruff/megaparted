@@ -1,6 +1,6 @@
 # MegaParted v1.0.0
 
-Pengelola partisi disk dan alat servis storage desktop native Linux (PyQt6) dengan antarmuka dan fitur bergaya AOMEI Partition Assistant v10.10-v11.0 (Solid Matte 100% borderless) untuk meja servis perangkat keras. Aplikasi memanggil langsung utilitas block kernel Linux tanpa webview, mengunci tulis total pada disk sistem OS aktif, dan menurunkan fitur secara halus saat paket CLI opsional belum terpasang.
+Pengelola partisi disk dan alat servis storage desktop native Linux (PyQt6) bergaya AOMEI Partition Assistant v10.10-v11.0 (Solid Matte 100% borderless) untuk meja servis perangkat keras. Aplikasi memanggil langsung utilitas blok kernel Linux tanpa webview dan mengunci penuh disk sistem OS aktif dari seluruh operasi tulis.
 
 ## Topologi
 
@@ -22,11 +22,11 @@ Pengelola partisi disk dan alat servis storage desktop native Linux (PyQt6) deng
 
 ## Kemampuan & Angka Terukur
 
-- **Antarmuka 3 Zona AOMEI v10.10-v11.0**: Header Royal Blue 2 lapis (`Apply` dengan badge oranye + Undo/Redo/Discard + 9 tab popover kategori `Clone`, `Convert`, `Free up`, `Recover`, `Wipe`, `Test`, `Tools`, `Virtual Disk`, `Backup` + menu hamburger), tabel 7 kolom dengan toggle kolom, Stacked Disk Map dengan pil suhu live `°C` + 3-state usage bar (`#93A5C1`/`#2568FF`/`#F63F42`), serta Right Contextual Sidebar dengan Pie Chart & Inline Properties/S.M.A.R.T. Inspector.
+- **Antarmuka 3 Zona AOMEI v10.10-v11.0**: Header Royal Blue 2 lapis (`Apply` dengan badge oranye + Undo/Redo/Discard + 9 tab popover kategori `Clone`, `Convert`, `Free up`, `Recover`, `Wipe`, `Test`, `Tools`, `Virtual Disk`, `Backup` + menu hamburger), tabel 7 kolom dengan toggle kolom, Stacked Disk Map dengan pil suhu live `°C`/`°F` + 3-state usage bar (`#93A5C1`/`#2568FF`/`#F63F42`), serta Right Contextual Sidebar dengan Pie Chart & Inline Properties/S.M.A.R.T. Inspector.
 - **Operasi Partisi & Disk**: `Resize/Move`, `1-Click Adjust Space`, `Quick Partition` (1-9 partisi + shortcut angka + lock/unlock + preview), `Split`, `Merge`, `Allocate Free Space`, `Create`, `Format` (Cluster Size + Wipe), `Delete`, `Convert MBR <-> GPT`, serta submenu `Advanced >` 12 item (`Type ID`, `Serial/UUID`, `Mountpoint`, `Set Active`, `Hide/Unhide`, `4K Alignment`, `Check Partition`, `Defrag`).
 - **Diagnostik, Wipe & Free up**: `Disk Speed Test` (Simple & Pro Mode `Seq/Rand 1MB/4KB`), `Disk Surface Test` (grid 20x10 + Quick Check), `Disk Health (S.M.A.R.T.)`, 4-Method Wipe (`Zero`/`Random`/`DoD 1-7x`/`Gutmann 35x`), `Shred Files`, `SSD Secure Erase`, `Disk Space Analyzer` (`% of Parent` bar), `Duplicate Files Finder` (SHA-256), `Delete Large Files`, `PC Cleaner`, dan `App/Folder Mover` (symlink).
 - **Clone, Recovery, Backup, Tools & VHD**: `Clone Disk/Partition` (`Clone Settings` + `Migrate OS`), `Partition Recovery` (`testdisk`), `Recover Data` (`photorec`), `Boot Repair`, `Backup & Restore` (`partclone`/`dd` + `zstd`), `Virtual Disk` (`IMG`/`VHD`/`VHDX`/`QCOW2`), `Make Bootable Media` (ISO-to-USB), `Extend Wizard`, `UEFI Boot Manager` (2 kolom + 7 ikon + Backup/Restore JSON), `Windows Password Reset` (`chntpw`), `BitLocker` (`dislocker`), `Users & Groups`, dan `Hardware/Win11 Readiness`.
-- **Verifikasi**: seluruh berkas sumber `<300` baris, 100% patuh R3 borderless, 0 leak OPSEC, lolos `141` tes otomatis (135 unit/UI + 6 uji kernel loopback E2E SHA-256) dan 100% type hints.
+- **Verifikasi**: seluruh berkas sumber `<300` baris, 100% patuh R3 borderless, 0 leak OPSEC, `VmRSS` terukur `68.2 MB`, lolos `141` tes otomatis (135 unit/UI + 6 uji kernel loopback E2E SHA-256), dan 100% type hints.
 
 ## Tech Stack & Prasyarat
 

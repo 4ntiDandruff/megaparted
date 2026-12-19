@@ -18,11 +18,11 @@
   ```
 
 ## Cek Sehat & Lokasi Log
-- **Cek Cepat Runtime Paket Terpasang**:
+- **Cek Integritas & Runtime Paket Terpasang**:
   ```bash
-  python3 -c "import megaparted; from megaparted.core.scanner import scan_all_disks; print(f'OK v{megaparted.__version__} disks={len(scan_all_disks())}')"
+  dpkg -V megaparted && python3 -c "import megaparted; from megaparted.core.scanner import scan_all_disks; print(f'OK v{megaparted.__version__} disks={len(scan_all_disks())}')"
   ```
-  Keluaran normal: `OK v1.0.0 disks=<N>` dengan `exit 0`.
+  Keluaran normal: `OK v1.0.0 disks=<N>` dengan `exit 0` (nol berkas paket hilang/berubah).
 - **Gerbang Kualitas Cepat (Lint, `<300L`, R3 UI, OPSEC, 135 Tes Unit/UI)**:
   ```bash
   xvfb-run -a ./scripts/check.sh
@@ -66,9 +66,9 @@
   ```bash
   sudo apt-get remove -y megaparted
   ```
-- **Kembali ke rilis/branch kerja stabil sebelumnya di repo Git**:
-  - Kembali ke `main` (v0.5.0 + `build_deb.sh`): `git checkout main`
-  - Kembali ke tag rilis lama: `git checkout v0.5.0` (atau `v0.4.0`, `v0.3.0`, `v0.2.1`, `v0.1.0-legacy`)
+- **Kembali ke tag rilis stabil sebelumnya di repo Git**:
+  - Rilis sebelum overhaul v1.0.0: `git checkout v0.5.0` (atau `v0.4.0`, `v0.3.0`, `v0.2.1`, `v0.1.0-legacy`)
+  - Kembali ke rilis produksi `v1.0.0`: `git checkout main` (atau `git checkout v1.0.0`)
 - **Verifikasi Pasca-Rollback**:
   ```bash
   xvfb-run -a ./scripts/check.sh

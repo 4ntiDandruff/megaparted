@@ -1,6 +1,6 @@
 # ADR 0003 - Urutan Resize Aman Ala GParted dan Blokir Shrink Bila Data Terpakai Tidak Terbaca
 
-- **Status**: Accepted
+- **Status**: Superseded by ADR 0007 (bagian resize ujung kanan saja; urutan shrink aman & blokir tanpa probe tetap berlaku)
 - **Tanggal**: 2026-12-18
 - **Bukti**: `megaparted/core/ops_resize.py`, `megaparted/core/scanner.py`, `tests/test_loopback_e2e.py`, commit `81609a7`, `03e99e2`
 

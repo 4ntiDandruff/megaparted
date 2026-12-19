@@ -31,7 +31,7 @@
 
 ## Batasan Keras
 - **Runtime**: Linux x86_64, Python 3.10+ (teruji Python 3.14.4), `python3-pyqt6` (Qt 6.10.2 `Fusion`), utilitas blok kernel Linux + biner opsional terdeteksi dinamis via `find_tool()` (`PATH` + `/usr/sbin:/sbin`).
-- **Kualitas & Resource Terukur**: seluruh berkas kode `<300` baris, 100% type hints (`0` parameter tanpa anotasi di `megaparted/`), 100% patuh R3 borderless, `0` kebocoran OPSEC, `VmRSS` terukur `69.1 MB`, `0` warning stderr, dan lolos `141` tes otomatis (`135` unit/UI + `6` uji kernel loopback E2E SHA-256).
+- **Kualitas & Resource Terukur**: seluruh berkas kode `<300` baris, 100% type hints (`0` parameter tanpa anotasi di `megaparted/`), 100% patuh R3 borderless, `0` kebocoran OPSEC, `VmRSS` terukur `68.2 MB`, `0` warning stderr, dan lolos `141` tes otomatis (`135` unit/UI + `6` uji kernel loopback E2E SHA-256).
 
 ## Asumsi Belum Terverifikasi
 - Sesi Wayland murni belum diuji fisik pada workstation X11 saat ini (jalur deteksi socket `wayland-0` tersedia di `launch.sh` dan `megaparted/__main__.py`).
