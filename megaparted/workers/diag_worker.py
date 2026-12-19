@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from megaparted.core.errors import ERR_TOOL_FAILED, DiskEngineError
 from megaparted.core.ops_diagnostics import (
@@ -20,7 +20,7 @@ class SmartWorker(QThread):
     smartReady = pyqtSignal(object)
     smartFailed = pyqtSignal(str)
 
-    def __init__(self, disk: str, parent=None) -> None:
+    def __init__(self, disk: str, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._disk = disk
 
@@ -39,7 +39,9 @@ class FsCheckWorker(QThread):
     checkFinished = pyqtSignal(object)
     checkFailed = pyqtSignal(str)
 
-    def __init__(self, partition: str, fstype: str, repair: bool = False, parent=None) -> None:
+    def __init__(
+        self, partition: str, fstype: str, repair: bool = False, parent: QObject | None = None
+    ) -> None:
         super().__init__(parent)
         self._partition = partition
         self._fstype = fstype
@@ -62,7 +64,9 @@ class SurfaceTestWorker(QThread):
     progressUpdated = pyqtSignal(object)
     testFailed = pyqtSignal(str)
 
-    def __init__(self, disk: str, max_blocks: int | None = None, parent=None) -> None:
+    def __init__(
+        self, disk: str, max_blocks: int | None = None, parent: QObject | None = None
+    ) -> None:
         super().__init__(parent)
         self._disk = disk
         self._max_blocks = max_blocks

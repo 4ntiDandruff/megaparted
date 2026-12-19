@@ -4,20 +4,21 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PyQt6.QtWidgets import QApplication, QComboBox, QFormLayout, QLabel
+from PyQt6.QtWidgets import QApplication, QComboBox, QFormLayout, QLabel, QWidget
 
 from megaparted import __version__
 from megaparted.ui.dialogs_base import ThemedDialog
 from megaparted.ui.palette import PALETTE
 
 if TYPE_CHECKING:
+    from megaparted.core.models import DiskInfo, PartitionInfo
     from megaparted.ui.main_window import MainWindow
 
 
 class SettingsDialog(ThemedDialog):
     """AOMEI-style general settings dialog (default size unit & temperature unit)."""
 
-    def __init__(self, prefs: dict[str, str], parent=None) -> None:
+    def __init__(self, prefs: dict[str, str], parent: QWidget | None = None) -> None:
         super().__init__("Settings", width=440, parent=parent)
         self.add_header(
             "MegaParted Settings", "Configure display units and preferences.",
@@ -50,7 +51,7 @@ class SettingsDialog(ThemedDialog):
 class AboutDialog(ThemedDialog):
     """Concise About MegaParted modal accessible from top-right hamburger menu."""
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__("About MegaParted", width=440, parent=parent)
         self.add_header(
             f"MegaParted Partition Assistant v{__version__}",
@@ -89,11 +90,11 @@ def copy_session_logs(win: MainWindow) -> None:
     """Copy current disk topology & pending queue snapshot to system clipboard."""
     lines = [f"MegaParted v{__version__} Session Log"]
     lines.append(f"Disks detected: {len(win.staging.sim_disks)}")
-    for d in win.staging.sim_disks:
-        lines.append(
-            f"- /dev/{d.name} ({d.size_human}, {d.pttype or 'uninit'}, "
-            f"OS={d.is_system}, parts={sum(1 for s in d.layout if not s.is_unallocated)})"
-        )
+    lines.extend(
+        f"- /dev/{d.name} ({d.size_human}, {d.pttype or 'uninit'}, "
+        f"OS={d.is_system}, parts={sum(1 for s in d.layout if not s.is_unallocated)})"
+        for d in win.staging.sim_disks
+    )
     lines.append(f"Pending ops: {len(win.staging.pending_ops)}")
     for idx, op in enumerate(win.staging.pending_ops, 1):
         lines.append(f"  {idx}. [{op.op_type}] {op.desc}")
@@ -151,7 +152,9 @@ def handle_multi_op_dialog(win: MainWindow, action_key: str) -> bool:
     return False
 
 
-def _handle_advanced_part_action(win: MainWindow, key: str, disk, part) -> bool:
+def _handle_advanced_part_action(
+    win: MainWindow, key: str, disk: DiskInfo, part: PartitionInfo
+) -> bool:
     from PyQt6.QtWidgets import QDialog
 
     from megaparted.core.errors import DiskEngineError

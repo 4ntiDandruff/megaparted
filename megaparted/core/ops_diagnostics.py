@@ -227,9 +227,9 @@ def run_surface_test(
 
     def _drain_stdout() -> None:
         assert proc.stdout is not None
-        for line in proc.stdout:
-            if line.strip().isdigit():
-                bad_blocks.append(int(line.strip()))
+        bad_blocks.extend(
+            int(s) for line in proc.stdout if (s := line.strip()).isdigit()
+        )
 
     t_out = threading.Thread(target=_drain_stdout, daemon=True)
     t_out.start()

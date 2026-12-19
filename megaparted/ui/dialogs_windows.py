@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -178,7 +181,9 @@ class WindowsToolsDialog(ThemedDialog):
         lay.addStretch(1)
         return w
 
-    def _run_task(self, fn, on_ok, on_err) -> None:
+    def _run_task(
+        self, fn: Callable[[], Any], on_ok: Callable[[Any], None], on_err: Callable[[str], None]
+    ) -> None:
         if self._worker and self._worker.isRunning():
             return
         self._worker = AsyncTaskWorker(fn, self)

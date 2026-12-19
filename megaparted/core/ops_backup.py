@@ -8,6 +8,7 @@ import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
+from typing import IO
 
 from megaparted.core.errors import ERR_OUT_OF_BOUNDS, ERR_TOOL_FAILED, DiskEngineError
 from megaparted.core.models import DiskInfo
@@ -38,7 +39,7 @@ def _stop_proc(proc: subprocess.Popen[bytes] | None) -> None:
                 proc.wait(timeout=2)
 
 
-def _read_tmp_err(fh) -> str:
+def _read_tmp_err(fh: IO[bytes]) -> str:
     try:
         fh.seek(0)
         return fh.read(8192).decode(errors="replace").strip()

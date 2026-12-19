@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPaintEvent
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QWidget
 
@@ -95,7 +95,7 @@ class DraggableSplitBar(QWidget):
             self._dragging = False
             self.update()
 
-    def leaveEvent(self, _event) -> None:
+    def leaveEvent(self, _event: QEvent | None) -> None:
         self._hover = False
         self.update()
 

@@ -80,9 +80,11 @@ def compute_advanced_actions(
     }
     specs: list[ActionSpec] = []
     for key, lbl, ic in ADVANCED_PARTITION_ITEMS:
-        if key == "toggle_hidden":
-            lbl = "Unhide Partition" if hidden else "Hide Partition"
-        specs.append(ActionSpec(key, lbl, ic, bool(enable_map.get(key, False))))
+        text = (
+            ("Unhide Partition" if hidden else "Hide Partition")
+            if key == "toggle_hidden" else lbl
+        )
+        specs.append(ActionSpec(key, text, ic, bool(enable_map.get(key, False))))
     return specs
 
 

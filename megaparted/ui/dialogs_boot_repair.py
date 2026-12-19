@@ -8,7 +8,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -90,7 +90,7 @@ class _PhotoRecWorker(QThread):
 
     finishedMsg = pyqtSignal(str)
 
-    def __init__(self, argv: list[str], parent=None) -> None:
+    def __init__(self, argv: list[str], parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._argv = argv
         self._cancel = threading.Event()

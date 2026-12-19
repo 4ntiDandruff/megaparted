@@ -6,6 +6,7 @@ import subprocess
 from collections.abc import Callable
 
 from PyQt6.QtCore import QPoint
+from PyQt6.QtGui import QCloseEvent
 from PyQt6.QtWidgets import QApplication, QDialog, QMainWindow, QSplitter
 
 from megaparted import __version__
@@ -279,10 +280,11 @@ class MainWindow(QMainWindow):
         self.banners.show_notice(msg, fail is not None)
         self.start_scan()
 
-    def closeEvent(self, event) -> None:
+    def closeEvent(self, event: QCloseEvent | None) -> None:
         if self._queue_worker and self._queue_worker.isRunning():
             self.banners.show_notice("Operation in progress - wait before closing.", True)
-            event.ignore()
+            if event is not None:
+                event.ignore()
             return
         if self._scan_worker and self._scan_worker.isRunning():
             self._scan_worker.wait(2500)

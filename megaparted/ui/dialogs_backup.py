@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -39,7 +39,10 @@ class _BackupWorker(QThread):
     prog = pyqtSignal(int, str)
     done = pyqtSignal(bool, str)
 
-    def __init__(self, mode: str, dev: str, fstype: str | None, img: str, parent=None) -> None:
+    def __init__(
+        self, mode: str, dev: str, fstype: str | None, img: str,
+        parent: QObject | None = None,
+    ) -> None:
         super().__init__(parent)
         self._mode, self._dev, self._fs, self._img = mode, dev, fstype, img
         self._cancel = threading.Event()

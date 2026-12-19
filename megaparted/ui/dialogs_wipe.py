@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import threading
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QComboBox,
     QFileDialog,
@@ -49,7 +49,9 @@ class _WipeWorker(QThread):
     prog = pyqtSignal(int, str)
     done = pyqtSignal(bool, str)
 
-    def __init__(self, dev: str, method: str, passes: int, parent=None) -> None:
+    def __init__(
+        self, dev: str, method: str, passes: int, parent: QObject | None = None
+    ) -> None:
         super().__init__(parent)
         self._dev, self._method, self._passes = dev, method, passes
         self._cancel = threading.Event()
@@ -61,7 +63,7 @@ class _WipeWorker(QThread):
         try:
             msg = wipe_block_device(
                 self._dev, self._method, self._passes, self._cancel,
-                lambda p, m: self.prog.emit(p, m),
+                self.prog.emit,
             )
             self.done.emit(True, msg)
         except Exception as exc:
@@ -178,7 +180,6 @@ class ShredFilesDialog(ThemedDialog):
         b_d = QPushButton("Add Folder")
         b_d.clicked.connect(self._add_folder)
         b_c = QPushButton("Clear")
-        b_c.clicked.connect(lambda: self.list_paths.clear())
         self.spin_pass = QSpinBox()
         self.spin_pass.setRange(1, 7)
         self.spin_pass.setValue(3)
@@ -191,6 +192,7 @@ class ShredFilesDialog(ThemedDialog):
 
         self.list_paths = QListWidget()
         self.list_paths.setMinimumHeight(140)
+        b_c.clicked.connect(self.list_paths.clear)
         self.body.addWidget(self.list_paths)
         self.lbl_status = QLabel("Add files or folders to shred permanently.")
         self.lbl_status.setObjectName("mutedLabel")

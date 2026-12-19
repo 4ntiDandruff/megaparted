@@ -6,7 +6,7 @@ import threading
 from collections.abc import Callable
 from typing import Any
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from megaparted.core.errors import ERR_TOOL_FAILED, DiskEngineError
 from megaparted.core.ops_clone import clone_disk_task, clone_partition_task
@@ -28,7 +28,7 @@ class CloneWorker(QThread):
         mode: str = "smart",
         retries: int = 2,
         regen_uuid: bool = True,
-        parent=None,
+        parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._kind = kind
@@ -72,7 +72,7 @@ class RecoveryScanWorker(QThread):
     scanFinished = pyqtSignal(list)
     scanFailed = pyqtSignal(str)
 
-    def __init__(self, disk: str, parent=None) -> None:
+    def __init__(self, disk: str, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._disk = disk
         self._cancel_event = threading.Event()
@@ -97,7 +97,7 @@ class AsyncTaskWorker(QThread):
     succeeded = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, fn: Callable[[], Any], parent=None) -> None:
+    def __init__(self, fn: Callable[[], Any], parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._fn = fn
 

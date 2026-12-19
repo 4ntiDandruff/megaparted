@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QPoint, QRect, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPaintEvent
 from PyQt6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
@@ -235,7 +235,7 @@ class AomeiPartitionBar(QWidget):
         else:
             QToolTip.hideText()
 
-    def leaveEvent(self, _event) -> None:
+    def leaveEvent(self, _event: QEvent | None) -> None:
         self._hover_idx = -1
         self.update()
 

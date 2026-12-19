@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -16,6 +19,9 @@ from PyQt6.QtWidgets import (
 )
 
 from megaparted.core.models import OpResult
+
+if TYPE_CHECKING:
+    from megaparted.workers.task_worker import QueueWorker
 from megaparted.ui.dialogs_base import ThemedDialog
 from megaparted.ui.icons import render_svg_pixmap
 from megaparted.ui.palette import PALETTE
@@ -173,7 +179,9 @@ class ExecutionProgressDialog(ThemedDialog):
         if self._done:
             super().reject()
 
-    def attach_worker(self, worker, on_finished) -> None:
+    def attach_worker(
+        self, worker: QueueWorker, on_finished: Callable[[list[OpResult]], None]
+    ) -> None:
         """Bind QueueWorker lifecycle signals to this progress dialog."""
         self.cancelRequested.connect(worker.request_cancel)
         worker.stepStarted.connect(self.on_step_started)

@@ -143,9 +143,7 @@ def find_duplicate_files(
                 by_hash[_sha256_file(p)].append(p)
             except OSError:
                 continue
-        for g in by_hash.values():
-            if len(g) >= 2:
-                groups.append(sorted(g))
+        groups.extend(sorted(g) for g in by_hash.values() if len(g) >= 2)
     groups.sort(
         key=lambda g: g[0].stat().st_size * len(g) if g[0].exists() else 0, reverse=True
     )

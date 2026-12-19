@@ -21,8 +21,11 @@ from megaparted.core.models import (
     PartitionInfo,
     SmartHealthInfo,
 )
+from megaparted.ui.dialog_surface import SurfaceTestDialog
 from megaparted.ui.dialogs_base import MetricCard, ThemedDialog, fmt_int
 from megaparted.ui.theme import PALETTE
+
+__all__ = ["CheckPartitionDialog", "SmartHealthDialog", "SurfaceTestDialog"]
 from megaparted.workers.diag_worker import FsCheckWorker, SmartWorker
 
 
@@ -187,7 +190,3 @@ class CheckPartitionDialog(ThemedDialog):
         if self._worker is not None and self._worker.isRunning():
             self._worker.wait(2000)
         return True
-
-from megaparted.ui.dialog_surface import (  # noqa: E402
-    SurfaceTestDialog as SurfaceTestDialog,
-)

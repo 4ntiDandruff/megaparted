@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QObject, Qt, QThread, pyqtSignal
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -35,7 +35,10 @@ class _SpeedWorker(QThread):
     progressUpdated = pyqtSignal(int, str)
     finishedAll = pyqtSignal(str)
 
-    def __init__(self, target_dir: str, specs: list[tuple[int, SpeedRowSpec]], parent=None) -> None:
+    def __init__(
+        self, target_dir: str, specs: list[tuple[int, SpeedRowSpec]],
+        parent: QObject | None = None,
+    ) -> None:
         super().__init__(parent)
         self._dir = target_dir
         self._specs = specs
@@ -50,7 +53,7 @@ class _SpeedWorker(QThread):
                 if self._cancel.is_set():
                     break
                 res = run_speed_benchmark(
-                    self._dir, sp, self._cancel, lambda p, m: self.progressUpdated.emit(p, m)
+                    self._dir, sp, self._cancel, self.progressUpdated.emit
                 )
                 self.rowResult.emit(row_idx, res)
             self.finishedAll.emit("")

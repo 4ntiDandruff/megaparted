@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (
     QComboBox,
@@ -35,7 +35,7 @@ class _IsoWorker(QThread):
     prog = pyqtSignal(int, str)
     done = pyqtSignal(bool, str)
 
-    def __init__(self, iso: str, disk: DiskInfo, parent=None) -> None:
+    def __init__(self, iso: str, disk: DiskInfo, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._iso, self._disk = iso, disk
         self._cancel = threading.Event()

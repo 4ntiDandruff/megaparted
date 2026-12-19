@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QRect, QRectF, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QRect, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont, QMouseEvent, QPainter, QPainterPath, QPaintEvent
 from PyQt6.QtWidgets import QWidget
 
@@ -170,7 +170,7 @@ class DraggableResizeBar(QWidget):
             self.mouseMoveEvent(event)
             self.update()
 
-    def leaveEvent(self, _event) -> None:
+    def leaveEvent(self, _event: QEvent | None) -> None:
         self._hover_zone = None
         self.update()
 

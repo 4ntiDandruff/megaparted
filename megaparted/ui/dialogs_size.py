@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QWidget
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from megaparted.core.models import PartitionInfo, ResizeBounds
 from megaparted.core.ops_partition import MIN_CREATE_MB
@@ -22,7 +22,7 @@ __all__ = ["CreateDialog", "ResizeMoveDialog", "SplitDialog"]
 
 
 def _size_row(
-    parent_lay, label: str, unit: str, lo: int = 0, hi: int = 0, val: int = 0
+    parent_lay: QVBoxLayout, label: str, unit: str, lo: int = 0, hi: int = 0, val: int = 0
 ) -> tuple[QLabel, SmartSizeSpinBox]:
     row = QHBoxLayout()
     lbl = QLabel(label)

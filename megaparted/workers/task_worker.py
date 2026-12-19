@@ -5,7 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Callable
 
-from PyQt6.QtCore import QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
 
 from megaparted.core.errors import ERR_PRIVILEGE_REQUIRED, ERR_TOOL_FAILED, DiskEngineError
 from megaparted.core.models import OpResult, QueuedOp
@@ -141,7 +141,7 @@ class ScanWorker(QThread):
         self,
         scanner_fn: Callable[[], list] = scan_all_disks,
         sudo_check_fn: Callable[[], None] = check_sudo_ready,
-        parent=None,
+        parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._scanner_fn = scanner_fn
@@ -177,7 +177,7 @@ class QueueWorker(QThread):
         self,
         ops: list[QueuedOp],
         executor: Callable[[QueuedOp], str] | None = None,
-        parent=None,
+        parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
         self._ops = list(ops)

@@ -11,6 +11,7 @@ dist/
 *.egg-info/
 .installed.cfg
 *.egg
+*.deb
 
 # Virtual environments
 venv/

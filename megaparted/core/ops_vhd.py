@@ -107,9 +107,11 @@ def list_attached_virtual_disks() -> list[tuple[str, str]]:
     try:
         res = subprocess.run(["losetup", "-J"], capture_output=True, text=True, timeout=5)
         if res.returncode == 0 and res.stdout.strip():
-            for d in json.loads(res.stdout).get("loopdevices", []):
-                if d.get("name") and d.get("back-file"):
-                    out.append((str(d["name"]), str(d["back-file"])))
+            out.extend(
+                (str(d["name"]), str(d["back-file"]))
+                for d in json.loads(res.stdout).get("loopdevices", [])
+                if d.get("name") and d.get("back-file")
+            )
     except (OSError, json.JSONDecodeError, subprocess.TimeoutExpired):
         pass
 
