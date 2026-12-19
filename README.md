@@ -26,7 +26,7 @@ Pengelola partisi disk dan alat servis storage desktop native Linux (PyQt6) deng
 - **Operasi Partisi & Disk**: `Resize/Move`, `1-Click Adjust Space`, `Quick Partition` (1-9 partisi + shortcut angka + lock/unlock + preview), `Split`, `Merge`, `Allocate Free Space`, `Create`, `Format` (Cluster Size + Wipe), `Delete`, `Convert MBR <-> GPT`, serta submenu `Advanced >` 12 item (`Type ID`, `Serial/UUID`, `Mountpoint`, `Set Active`, `Hide/Unhide`, `4K Alignment`, `Check Partition`, `Defrag`).
 - **Diagnostik, Wipe & Free up**: `Disk Speed Test` (Simple & Pro Mode `Seq/Rand 1MB/4KB`), `Disk Surface Test` (grid 20x10 + Quick Check), `Disk Health (S.M.A.R.T.)`, 4-Method Wipe (`Zero`/`Random`/`DoD 1-7x`/`Gutmann 35x`), `Shred Files`, `SSD Secure Erase`, `Disk Space Analyzer` (`% of Parent` bar), `Duplicate Files Finder` (SHA-256), `Delete Large Files`, `PC Cleaner`, dan `App/Folder Mover` (symlink).
 - **Clone, Recovery, Backup, Tools & VHD**: `Clone Disk/Partition` (`Clone Settings` + `Migrate OS`), `Partition Recovery` (`testdisk`), `Recover Data` (`photorec`), `Boot Repair`, `Backup & Restore` (`partclone`/`dd` + `zstd`), `Virtual Disk` (`IMG`/`VHD`/`VHDX`/`QCOW2`), `Make Bootable Media` (ISO-to-USB), `Extend Wizard`, `UEFI Boot Manager` (2 kolom + 7 ikon + Backup/Restore JSON), `Windows Password Reset` (`chntpw`), `BitLocker` (`dislocker`), `Users & Groups`, dan `Hardware/Win11 Readiness`.
-- **Verifikasi**: seluruh berkas sumber `<300` baris, 100% patuh R3 borderless, 0 leak OPSEC, lolos `133` tes otomatis (127 unit/UI + 6 uji kernel loopback E2E SHA-256).
+- **Verifikasi**: seluruh berkas sumber `<300` baris, 100% patuh R3 borderless, 0 leak OPSEC, lolos `141` tes otomatis (135 unit/UI + 6 uji kernel loopback E2E SHA-256) dan 100% type hints.
 
 ## Tech Stack & Prasyarat
 
@@ -39,7 +39,7 @@ Pengelola partisi disk dan alat servis storage desktop native Linux (PyQt6) deng
 
 ```text
 megaparted/
-|-- docs/                # BRIEF.md, adr/0001..0008, RUNBOOK.md
+|-- docs/                # BRIEF.md, adr/0001..0010, RUNBOOK.md
 |-- megaparted/
 |   |-- __main__.py      # Entrypoint `python3 -m megaparted`
 |   |-- core/            # Safety, scanner, temp_probe, virtual_engine, ops_*
@@ -48,7 +48,7 @@ megaparted/
 |-- scripts/
 |   |-- check.sh         # Gate ruff, bash -n, compile, <300L, R3 UI, OPSEC, pytest
 |   \-- build_deb.sh     # Pembuat paket .deb zero-bloat (dpkg-deb)
-|-- tests/               # Unit, UI smoke, audit regresi, loopback E2E, Break-It (133 tes)
+|-- tests/               # Unit, UI smoke, audit regresi, loopback E2E, Break-It (141 tes)
 |-- launch.sh            # Peluncur desktop X11/Wayland
 \-- pyproject.toml       # Metadata versi 1.0.0, konfigurasi ruff & pytest
 ```

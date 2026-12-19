@@ -1,6 +1,6 @@
 # ADR 0006 - Antarmuka 3 Zona Gaya AOMEI Light Mode Solid Matte 100% Borderless (Full English)
 
-- **Status**: Accepted
+- **Status**: Superseded by ADR 0009 (shell Royal Blue 2 lapis, sidebar kanan & 9 kategori popover)
 - **Tanggal**: 2026-12-18
 - **Menggantikan**: ADR 0001 (bagian palet OLED Dark & tata letak single-drive; keputusan runtime PyQt6 native tanpa webview tetap berlaku)
 - **Bukti**: `megaparted/ui/theme.py`, `megaparted/ui/top_toolbar.py`, `megaparted/ui/action_sidebar.py`, `megaparted/ui/volume_table.py`, `megaparted/ui/disk_map.py`, `megaparted/ui/partition_bar.py`, `megaparted/ui/context_menu.py`, `megaparted/ui/main_window.py`

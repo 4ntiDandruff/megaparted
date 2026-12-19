@@ -14,7 +14,14 @@ Format berbasis [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) dan mem
 
 ### Changed
 - Layout utama dibalik ke kanan untuk sidebar kontekstual sesuai AOMEI v10.10-v11.0; seluruh berkas tetap modular (`<300` baris/berkas) dan 100% patuh R3 borderless.
-- Paket Debian `megaparted_1.0.0_all.deb` dibentuk lewat `scripts/build_deb.sh` dengan total 133 tes otomatis (127 unit/UI + 6 kernel loopback E2E).
+- Paket Debian `megaparted_1.0.0_all.deb` dibentuk lewat `scripts/build_deb.sh` dengan total 141 tes otomatis (135 unit/UI + 6 kernel loopback E2E), 100% type hints, dan dokumentasi kerja `docs/` (`BRIEF.md`, `RUNBOOK.md`, ADR `0009`-`0010`).
+
+### Fixed
+- Hardening 17 bug fungsional & keselamatan v1.0.0: deteksi header `partclone-image` -> `partclone.restore` fail-closed pada Restore + stderr `TemporaryFile` bebas deadlock 64 KB (`ops_backup.py`), penggantian seluruh `shutil.which` ke `find_tool` (`/usr/sbin`), pembatalan mid-run `Popen` pada Wipe/ISO-to-USB/Restore + validasi error nyata `dd` zero-wipe (`ops_wipe.py`, `ops_users.py`), swap folder atomik rename-backup + rollback pada `App/Folder Mover` (`ops_freeup.py`), alokasi & daftar multi-NBD `/dev/nbd0..15` (`ops_vhd.py`), dan pagar path kritis `mount_or_unmount_part` (`ops_advanced_extra.py`).
+- Perbaikan sinkronisasi UI & kontrol v1.0.0: staging atomik multi-op `enqueue_many` (1 langkah Undo), sinkronisasi spinbox & lock `Quick Partition`, pelacakan partisi donor di strip `1-Click Adjust`, routing tab `Windows Servicing Tools` (0/1/2), `PhotoRec` non-blocking `QThread`, error inline `Clone Settings` & Free up, ikon `chevron_up`/`chevron_down` UEFI, wiring `Quick Check` Surface Test & `Wipe Before Format`, propagasi live suhu `°C`/`°F`, guard OS disk di ribbon, serta submenu `Advanced >` di right sidebar.
+
+### Removed
+- Dead code transisi v0.4: kelas `UsageBarDelegate` + `ROLE_USAGE_PCT` (`table_delegates.py`), 7 signal legacy yang tidak pernah di-emit (`top_toolbar.py`, `action_sidebar.py`, `status_bar.py`), 2 slot yatim (`main_window.py`), dan entri SVG yatim `chevron_right` (`icons.py`).
 
 ## [0.5.0] - 2026-12-19
 
