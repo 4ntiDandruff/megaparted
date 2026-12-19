@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import contextlib
-import shutil
 import subprocess
+import tempfile
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,6 +23,7 @@ from megaparted.core.safety import (
     unmount_device,
     validate_dev_name,
 )
+from megaparted.core.tool_caps import find_tool
 
 
 @dataclass(frozen=True)
@@ -56,17 +57,8 @@ WIPE_METHODS: dict[str, WipeMethodSpec] = {
 }
 
 CRITICAL_SYSTEM_PREFIXES: tuple[str, ...] = (
-    "/boot",
-    "/etc",
-    "/usr",
-    "/bin",
-    "/sbin",
-    "/lib",
-    "/lib64",
-    "/var/lib/dpkg",
-    "/proc",
-    "/sys",
-    "/dev",
+    "/boot", "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64",
+    "/var/lib/dpkg", "/proc", "/sys", "/dev",
 )
 CRITICAL_EXACT_ROOTS: frozenset[str] = frozenset({"/", "/var", "/root", "/home"})
 
@@ -81,6 +73,37 @@ def assert_safe_shred_path(raw_path: str | Path) -> Path:
         if s == pref or s.startswith(pref + "/"):
             raise DiskEngineError(ERR_SYSTEM_DISK_LOCKED, f"Protected system path refused: {s}")
     return p
+
+
+def _run_cancellable(
+    cmd: list[str], cancel_ev: threading.Event | None
+) -> tuple[int, str, bool]:
+    """Run command with Popen polling cancel_ev; returns (rc, stderr_text, cancelled)."""
+    proc: subprocess.Popen[str] | None = None
+    with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as err_f:
+        try:
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=err_f, text=True)
+            while proc.poll() is None:
+                if cancel_ev is not None and cancel_ev.is_set():
+                    with contextlib.suppress(OSError):
+                        proc.terminate()
+                    try:
+                        proc.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        with contextlib.suppress(OSError):
+                            proc.kill()
+                        with contextlib.suppress(subprocess.TimeoutExpired, OSError):
+                            proc.wait(timeout=2)
+                    return -15, "", True
+                with contextlib.suppress(subprocess.TimeoutExpired):
+                    proc.wait(timeout=0.2)
+            rc = int(proc.returncode or 0)
+            err_f.seek(0)
+            return rc, err_f.read(8192).strip(), False
+        finally:
+            if proc is not None and proc.poll() is None:
+                with contextlib.suppress(OSError):
+                    proc.kill()
 
 
 def wipe_block_device(
@@ -118,11 +141,15 @@ def wipe_block_device(
         cmd = [*priv_prefix(), "shred", "-n", str(n_passes), "-z", dev_path]
 
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True)
+        rc, err_txt, cancelled = _run_cancellable(cmd, cancel_ev)
     except OSError as exc:
         raise DiskEngineError(ERR_TOOL_FAILED, f"Wipe command failed: {exc}") from exc
-    if res.returncode != 0 and method != "zero":
-        raise DiskEngineError(ERR_TOOL_FAILED, f"Wipe failed: {(res.stderr or '').strip()}")
+    if cancelled:
+        return f"Wipe cancelled on {dev_path}."
+    # dd hits end-of-device with rc=1 and 'No space left on device' on normal completion
+    is_normal_dd_eof = method == "zero" and "no space left on device" in err_txt.lower()
+    if rc != 0 and not is_normal_dd_eof:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"Wipe failed: {err_txt or f'exit {rc}'}")
     if progress_cb:
         progress_cb(100, f"Completed {spec.title} on {dev_path}.")
     return f"Wiped {dev_path} using {spec.title} ({n_passes} pass(es))."
@@ -189,21 +216,21 @@ def probe_ssd_erase_cap(disk: DiskInfo) -> dict[str, object]:
     if disk.is_usb:
         return {"supported": False, "frozen": False, "tool": "-", "reason": "USB unsupported"}
     if (disk.bus_type or disk.tran or "").lower() == "nvme":
-        has_nvme = bool(shutil.which("nvme"))
+        has_nvme = bool(find_tool("nvme"))
         return {
-            "supported": has_nvme,
-            "frozen": False,
+            "supported": has_nvme, "frozen": False,
             "tool": "nvme-cli" if has_nvme else "nvme missing",
             "reason": "Ready for NVMe Format" if has_nvme else "Install nvme-cli",
         }
-    if not shutil.which("hdparm"):
+    hdparm_bin = find_tool("hdparm")
+    if not hdparm_bin:
         return {
             "supported": False, "frozen": False,
             "tool": "hdparm missing", "reason": "Install hdparm",
         }
     try:
         res = subprocess.run(
-            [*priv_prefix(), "hdparm", "-I", disk.path],
+            [*priv_prefix(), hdparm_bin, "-I", disk.path],
             capture_output=True, text=True, timeout=5,
         )
         out = res.stdout.lower()
@@ -234,22 +261,24 @@ def ssd_secure_erase(disk: DiskInfo) -> str:
         )
     unmount_device(disk.name)
     if (disk.bus_type or disk.tran or "").lower() == "nvme":
+        nvme_bin = find_tool("nvme") or "nvme"
         res = subprocess.run(
-            [*priv_prefix(), "nvme", "format", disk.path, "-s", "1", "--force"],
+            [*priv_prefix(), nvme_bin, "format", disk.path, "-s", "1", "--force"],
             capture_output=True, text=True,
         )
         if res.returncode != 0:
             raise DiskEngineError(ERR_TOOL_FAILED, f"nvme format failed: {res.stderr.strip()}")
         return f"NVMe Secure Erase completed on {disk.path}."
+    hdparm_bin = find_tool("hdparm") or "hdparm"
     p1 = subprocess.run(
-        [*priv_prefix(), "hdparm", "--user-master", "u",
+        [*priv_prefix(), hdparm_bin, "--user-master", "u",
          "--security-set-pass", "MegaParted", disk.path],
         capture_output=True, text=True,
     )
     if p1.returncode != 0:
         raise DiskEngineError(ERR_TOOL_FAILED, f"hdparm set-pass failed: {p1.stderr.strip()}")
     p2 = subprocess.run(
-        [*priv_prefix(), "hdparm", "--user-master", "u",
+        [*priv_prefix(), hdparm_bin, "--user-master", "u",
          "--security-erase", "MegaParted", disk.path],
         capture_output=True, text=True,
     )

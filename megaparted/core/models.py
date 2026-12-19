@@ -59,6 +59,15 @@ def format_pttype(pttype: str | None) -> str:
     return low.upper()
 
 
+def format_temp(temp_c: int | None, unit: str = "C") -> str:
+    """Format integer Celsius temperature into '°C' or '°F' (or '-' when unavailable)."""
+    if not isinstance(temp_c, int):
+        return "-"
+    if "f" in (unit or "C").strip().lower():
+        return f"{round(temp_c * 9 / 5 + 32)}°F"
+    return f"{temp_c}°C"
+
+
 @dataclass
 class PartitionInfo:
     """Physical or virtually staged partition / unallocated gap segment on a disk."""

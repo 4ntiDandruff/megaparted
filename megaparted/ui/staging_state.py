@@ -48,6 +48,21 @@ class StagingController:
         self._last_removed = None
         self.sim_disks = sim
 
+    def enqueue_many(self, ops: list[QueuedOp]) -> None:
+        """Atomically validate and stage a batch of ops as a single Undo snapshot."""
+        if not ops:
+            return
+        candidate = list(self.pending_ops)
+        sim = self.sim_disks
+        for op in ops:
+            sim = validate_staged_op(self.real_disks, candidate, op)
+            candidate.append(op)
+        self._undo_stack.append(list(self.pending_ops))
+        self._redo_stack.clear()
+        self.pending_ops = candidate
+        self._last_removed = None
+        self.sim_disks = sim
+
     def undo(self) -> bool:
         """Step back one staging state in Undo history."""
         if not self._undo_stack:

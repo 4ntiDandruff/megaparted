@@ -27,15 +27,19 @@ class MultiPartAdjustStrip(QWidget):
         self._target_mb = max(MIN_PART_MB, target.size // MIB)
         self._min_mb = MIN_PART_MB
         self._max_mb = max(self._target_mb, disk.size // MIB)
+        self._donor_name = ""
         self._dragging = False
         self._handle_x = 0
         self.setFixedHeight(78)
         self.setCursor(Qt.CursorShape.SplitHCursor)
 
-    def set_bounds(self, min_mb: int, max_mb: int, target_mb: int) -> None:
+    def set_bounds(
+        self, min_mb: int, max_mb: int, target_mb: int, donor_name: str = ""
+    ) -> None:
         self._min_mb = max(MIN_PART_MB, min_mb)
         self._max_mb = max(self._min_mb, max_mb)
         self._target_mb = max(self._min_mb, min(self._max_mb, target_mb))
+        self._donor_name = donor_name
         self.update()
 
     def paintEvent(self, event: QPaintEvent | None) -> None:
@@ -60,9 +64,14 @@ class MultiPartAdjustStrip(QWidget):
         for seg in segs:
             is_tgt = (not seg.is_unallocated) and seg.name == self._target.name
             seg_mb = self._target_mb if is_tgt else max(1, seg.size // MIB)
-            if not is_tgt and delta_mb > 0 and not seg.is_unallocated:
-                seg_mb = max(MIN_PART_MB, seg_mb - delta_mb)
-                delta_mb = 0
+            if not is_tgt and delta_mb > 0:
+                if self._donor_name and not seg.is_unallocated and seg.name == self._donor_name:
+                    seg_mb = max(MIN_PART_MB, seg_mb - delta_mb)
+                    delta_mb = 0
+                elif not self._donor_name and seg.is_unallocated:
+                    take = min(seg_mb - 1, delta_mb)
+                    seg_mb = max(1, seg_mb - take)
+                    delta_mb -= take
             sw = max(24, round((seg_mb / total_mb) * usable_w))
             rect = QRect(x, 8, min(sw, max(12, w - 6 - x)), h - 16)
             path = QPainterPath()
@@ -196,7 +205,7 @@ class OneClickAdjustDialog(ThemedDialog):
         self._min_mb, self._max_mb = min_mb, max_mb
         self.spin_target.set_mb_range(min_mb, max_mb)
         self.spin_target.set_mb_value(curr_mb)
-        self.strip.set_bounds(min_mb, max_mb, curr_mb)
+        self.strip.set_bounds(min_mb, max_mb, curr_mb, donor.name if donor else "")
         self._update_summary(curr_mb)
 
     def set_target_size_mb(self, size_mb: int) -> None:
@@ -205,7 +214,10 @@ class OneClickAdjustDialog(ThemedDialog):
         self._on_spin_changed(self.spin_target.mb_value())
 
     def _on_spin_changed(self, size_mb: int) -> None:
-        self.strip.set_bounds(self._min_mb, self._max_mb, size_mb)
+        donor = self._selected_donor()
+        self.strip.set_bounds(
+            self._min_mb, self._max_mb, size_mb, donor.name if donor else ""
+        )
         self._update_summary(size_mb)
 
     def _update_summary(self, size_mb: int) -> None:

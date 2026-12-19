@@ -7,7 +7,6 @@ import os
 import platform
 import pwd
 import shutil
-import subprocess
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -19,6 +18,7 @@ from megaparted.core.errors import (
     DiskEngineError,
 )
 from megaparted.core.models import DiskInfo
+from megaparted.core.ops_wipe import _run_cancellable
 from megaparted.core.safety import (
     guard_not_system_device,
     priv_prefix,
@@ -130,7 +130,10 @@ def write_iso_to_usb(
             ERR_SYSTEM_DISK_LOCKED, f"ISO write blocked on OS disk /dev/{target_disk.name}."
         )
     guard_not_system_device(target_disk.name)
-    iso = Path(iso_path).resolve()
+    raw_iso = str(iso_path).strip()
+    if not raw_iso:
+        raise DiskEngineError(ERR_OUT_OF_BOUNDS, "ISO file path cannot be empty.")
+    iso = Path(raw_iso).resolve()
     if not iso.is_file():
         raise DiskEngineError(ERR_OUT_OF_BOUNDS, f"ISO file not found: {iso}")
     if cancel_ev is not None and cancel_ev.is_set():
@@ -139,13 +142,18 @@ def write_iso_to_usb(
     unmount_device(target_disk.name)
     if progress_cb:
         progress_cb(15, f"Writing {iso.name} -> /dev/{target_disk.name}...")
-    res = subprocess.run(
-        [*priv_prefix(), "dd", f"if={iso}", f"of=/dev/{target_disk.name}",
-         "bs=4M", "conv=fsync", "status=none"],
-        capture_output=True, text=True,
-    )
-    if res.returncode != 0:
-        raise DiskEngineError(ERR_TOOL_FAILED, f"dd ISO write failed: {res.stderr.strip()}")
+    cmd = [
+        *priv_prefix(), "dd", f"if={iso}", f"of=/dev/{target_disk.name}",
+        "bs=4M", "conv=fsync", "status=none",
+    ]
+    try:
+        rc, err_txt, cancelled = _run_cancellable(cmd, cancel_ev)
+    except OSError as exc:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"dd ISO write failed: {exc}") from exc
+    if cancelled:
+        return "ISO write cancelled."
+    if rc != 0:
+        raise DiskEngineError(ERR_TOOL_FAILED, f"dd ISO write failed: {err_txt}")
     if progress_cb:
         progress_cb(100, f"Bootable USB ready on /dev/{target_disk.name}.")
     return f"Successfully wrote {iso.name} to /dev/{target_disk.name}."

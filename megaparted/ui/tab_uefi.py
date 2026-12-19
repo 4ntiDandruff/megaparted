@@ -79,8 +79,8 @@ class UefiBootTab(QWidget):
         # Middle vertical 7-icon toolbar matching AOMEI UEFI Manager
         tbar = QVBoxLayout()
         tbar.setSpacing(4)
-        self.btn_up = self._tbtn("chevron_down", "Move Up in Boot Order", lambda: self._shift(-1))
-        self.btn_down = self._tbtn("chevron_right", "Move Down", lambda: self._shift(1))
+        self.btn_up = self._tbtn("chevron_up", "Move Up in Boot Order", lambda: self._shift(-1))
+        self.btn_down = self._tbtn("chevron_down", "Move Down", lambda: self._shift(1))
         self.btn_next = self._tbtn("bolt", "One-Time Boot Next", self._set_next)
         self.btn_toggle = self._tbtn("check", "Enable / Disable Entry", self._toggle_active)
         self.btn_del = self._tbtn("delete", "Delete Entry", self._delete_entry, PALETTE["danger"])
@@ -175,6 +175,7 @@ class UefiBootTab(QWidget):
         base = f"Cur: Boot{state.current or '-'} · Next: Boot{state.next_boot or '-'} · {order_txt}"
         msg = f"{self._post_banner} · {base}" if self._post_banner else base
         self._post_banner = ""
+        self.lbl_info.setStyleSheet("")
         self.lbl_info.setText(msg)
         self._on_sel_changed()
 

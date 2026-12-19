@@ -251,6 +251,13 @@ class QuickPartitionDialog(ThemedDialog):
             self._items[idx].size_mb = val
             self._items[idx].locked = True
             self._items = distribute_quick_sizes(self._usable_mb, self._items)
+            for item, (spin, _cmb, _edt, btn_lock) in zip(
+                self._items, self._row_widgets, strict=False
+            ):
+                spin.blockSignals(True)
+                spin.setValue(item.size_mb)
+                spin.blockSignals(False)
+                btn_lock.setText("Locked" if item.locked else "Auto")
             self.preview.set_items(self._items)
 
     def _on_fs_edited(self, idx: int, fs: str) -> None:

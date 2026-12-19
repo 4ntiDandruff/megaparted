@@ -69,18 +69,9 @@ class AboutDialog(ThemedDialog):
         self.add_footer("Close", "")
 
 
-# Map ribbon popover keys to existing or upcoming action keys
-_ALIAS_MAP: dict[str, str] = {
-    "uefi_boot": "win_tools",
-    "win_password": "win_tools",
-    "bitlocker": "win_tools",
-}
-
-
 def route_category_action(win: MainWindow, action_key: str) -> None:
     """Dispatch an action clicked from one of the 9 AOMEI top category popovers."""
-    mapped = _ALIAS_MAP.get(action_key, action_key)
-    win.handle_action(mapped)
+    win.handle_action(action_key)
 
 
 def open_settings_dialog(win: MainWindow) -> None:
@@ -88,6 +79,7 @@ def open_settings_dialog(win: MainWindow) -> None:
     dlg = SettingsDialog(win.prefs, win)
     if dlg.exec():
         win.prefs.update(dlg.result_prefs())
+        win._sync_all_views()
         win.banners.show_notice(
             f"Settings saved: unit={win.prefs['size_unit']}, temp={win.prefs['temp_unit']}."
         )
@@ -129,20 +121,24 @@ def handle_multi_op_dialog(win: MainWindow, action_key: str) -> bool:
     if disk is None:
         return False
     if action_key == "quick_partition":
+        if disk.is_system:
+            win.banners.show_notice(f"Quick Partition is locked on OS disk /dev/{disk.name}.", True)
+            return True
         dlg = QuickPartitionDialog(disk, win)
         if dlg.exec() == QDialog.DialogCode.Accepted:
             try:
-                for op in dlg.planned_ops():
-                    win.enqueue_op(op)
+                win.enqueue_ops(dlg.planned_ops())
             except DiskEngineError as exc:
                 win.banners.show_notice(str(exc), True)
         return True
     if action_key == "one_click_adjust" and part is not None and not part.is_unallocated:
+        if disk.is_system:
+            win.banners.show_notice(f"1-Click Adjust is locked on OS disk /dev/{disk.name}.", True)
+            return True
         dlg_a = OneClickAdjustDialog(disk, part, win)
         if dlg_a.exec() == QDialog.DialogCode.Accepted:
             try:
-                for op in dlg_a.planned_ops():
-                    win.enqueue_op(op)
+                win.enqueue_ops(dlg_a.planned_ops())
             except DiskEngineError as exc:
                 win.banners.show_notice(str(exc), True)
         return True

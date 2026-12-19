@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -15,6 +14,7 @@ from megaparted.core.errors import (
     DiskEngineError,
 )
 from megaparted.core.models import DiskInfo, PartitionInfo
+from megaparted.core.ops_wipe import CRITICAL_EXACT_ROOTS, CRITICAL_SYSTEM_PREFIXES
 from megaparted.core.safety import (
     guard_not_system_device,
     priv_prefix,
@@ -22,6 +22,7 @@ from megaparted.core.safety import (
     unmount_device,
     validate_dev_name,
 )
+from megaparted.core.tool_caps import find_tool
 
 _MBR_HEX_RE = re.compile(r"^(?:0x)?([0-9a-fA-F]{1,2})$")
 _GPT_CODE_RE = re.compile(r"^[0-9a-fA-F]{4}$")
@@ -207,8 +208,13 @@ def mount_or_unmount_part(part: str, mountpoint: str | None) -> str:
         unmount_device(part)
         return f"Unmounted /dev/{part}."
 
-    mp = str(Path(mountpoint.strip()).resolve())
-    if mp in _BLOCKED_MOUNT_ROOTS or ".." in mountpoint:
+    raw_mp = mountpoint.strip()
+    if not raw_mp or not raw_mp.startswith("/") or ".." in Path(raw_mp).parts:
+        raise DiskEngineError(ERR_OUT_OF_BOUNDS, f"Mountpoint must be an absolute path: {raw_mp!r}")
+    mp = str(Path(raw_mp).resolve())
+    if mp in _BLOCKED_MOUNT_ROOTS or mp in CRITICAL_EXACT_ROOTS or any(
+        mp == pref or mp.startswith(pref + "/") for pref in CRITICAL_SYSTEM_PREFIXES
+    ):
         raise DiskEngineError(ERR_OUT_OF_BOUNDS, f"Refusing critical mountpoint path: {mp}")
     _run_checked([*priv_prefix(), "mkdir", "-p", mp], "mkdir mountpoint failed")
     _run_checked([*priv_prefix(), "mount", f"/dev/{part}", mp], "mount failed")
@@ -218,8 +224,8 @@ def mount_or_unmount_part(part: str, mountpoint: str | None) -> str:
 def rebuild_mbr_info(disk: DiskInfo) -> dict[str, str]:
     """Inspect disk MBR/GPT bootloader status and return safe rebuild diagnostics."""
     pt = (disk.pttype or "none").lower()
-    has_ms_sys = bool(shutil.which("ms-sys"))
-    has_grub = bool(shutil.which("grub-install"))
+    has_ms_sys = bool(find_tool("ms-sys"))
+    has_grub = bool(find_tool("grub-install"))
     return {
         "disk": disk.name,
         "table": pt.upper(),

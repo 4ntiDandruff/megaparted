@@ -38,28 +38,24 @@ class WindowsToolsDialog(ThemedDialog):
     """Unified 3-tab Windows Bench Servicing Toolbox (UEFI, SAM Password Reset, BitLocker)."""
 
     def __init__(
-        self,
-        all_disks: list[DiskInfo],
-        caps: ToolCapabilities,
-        parent: QWidget | None = None,
+        self, all_disks: list[DiskInfo], caps: ToolCapabilities,
+        parent: QWidget | None = None, initial_tab: int = 0,
     ) -> None:
         super().__init__("Windows Servicing Tools", width=740, parent=parent)
-        self._disks = all_disks
-        self._caps = caps
+        self._disks, self._caps = all_disks, caps
         self._worker: AsyncTaskWorker | None = None
         self._bl_session: BitLockerSession | None = None
-
         self.add_header(
             "Windows Bench Servicing Tools",
             "Manage UEFI NVRAM entries, reset offline Windows SAM passwords (with automatic "
             "atomic hive backups), or unlock BitLocker partitions read-only/read-write.",
         )
-
         self.tabs = QTabWidget()
         self.tab_uefi = UefiBootTab(caps.efibootmgr)
         self.tabs.addTab(self.tab_uefi, "UEFI Boot Manager")
         self.tabs.addTab(self._build_sam_tab(), "Windows Password Reset")
         self.tabs.addTab(self._build_bitlocker_tab(), "BitLocker Unlock")
+        self.tabs.setCurrentIndex(max(0, min(2, initial_tab)))
         self.body.addWidget(self.tabs)
         self.add_footer("Close", "")
 

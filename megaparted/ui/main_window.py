@@ -41,9 +41,7 @@ class MainWindow(QMainWindow):
     status_bar: BottomStatusBar
 
     def __init__(
-        self,
-        auto_scan: bool = True,
-        scanner_fn: Callable[[], list] | None = None,
+        self, auto_scan: bool = True, scanner_fn: Callable[[], list] | None = None,
         sudo_check_fn: Callable[[], None] | None = None,
         op_executor: Callable[[QueuedOp], str] | None = None,
     ) -> None:
@@ -137,10 +135,10 @@ class MainWindow(QMainWindow):
     def _sync_all_views(self) -> None:
         disk, part = self._find_selected()
         self._selected_disk, self._selected_part = (disk.name if disk else None), part
-        sim = self.staging.sim_disks
-        self.volume_table.set_disks(sim, self._selected_disk, part)
-        self.disk_map.set_disks(sim, self._selected_disk, part)
-        self.sidebar.set_context(disk, part, self._priv_ok, self._busy, self.caps)
+        sim, tu = self.staging.sim_disks, self.prefs.get("temp_unit", "C")
+        self.volume_table.set_disks(sim, self._selected_disk, part, temp_unit=tu)
+        self.disk_map.set_disks(sim, self._selected_disk, part, temp_unit=tu)
+        self.sidebar.set_context(disk, part, self._priv_ok, self._busy, self.caps, temp_unit=tu)
         self.sidebar.set_queue(self.staging.pending_ops, self._busy)
         self._sync_chrome(disk, part)
 
@@ -148,9 +146,10 @@ class MainWindow(QMainWindow):
         self.toolbar.close_popovers()
         self._selected_disk, self._selected_part = disk_name, part
         disk, matched = self._find_selected()
+        tu = self.prefs.get("temp_unit", "C")
         self.volume_table.select_item(disk_name, matched)
         self.disk_map.set_selection(disk_name, matched)
-        self.sidebar.set_context(disk, matched, self._priv_ok, self._busy, self.caps)
+        self.sidebar.set_context(disk, matched, self._priv_ok, self._busy, self.caps, temp_unit=tu)
         self._sync_chrome(disk, matched)
 
     def _on_item_activated(self, disk_name: str, part: PartitionInfo | None) -> None:
@@ -179,8 +178,11 @@ class MainWindow(QMainWindow):
         ).exec(pos)
 
     def enqueue_op(self, op: QueuedOp) -> bool:
+        return self.enqueue_ops([op])
+
+    def enqueue_ops(self, ops: list[QueuedOp]) -> bool:
         try:
-            self.staging.enqueue(op)
+            self.staging.enqueue_many(ops)
         except DiskEngineError as exc:
             self.banners.show_notice(str(exc), True)
             return False

@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from megaparted.core.models import DiskInfo, PartitionInfo, format_bytes, format_pttype
+from megaparted.core.models import DiskInfo, PartitionInfo, format_bytes, format_pttype, format_temp
 from megaparted.ui.icons import icon_size, make_icon
 from megaparted.ui.palette import PALETTE, fs_stripe_color
 from megaparted.ui.table_delegates import (
@@ -130,6 +130,7 @@ class VolumeTableWidget(QFrame):
         disks: list[DiskInfo],
         selected_disk: str | None = None,
         selected_part: PartitionInfo | None = None,
+        temp_unit: str = "C",
     ) -> None:
         """Populate 7-column AOMEI tree table from real or simulated disk list."""
         self._suppress = True
@@ -143,7 +144,8 @@ class VolumeTableWidget(QFrame):
         for idx, disk in enumerate(disks):
             pt = format_pttype(disk.pttype)
             tag = f"  [{disk.pending_tag}]" if disk.pending_tag else ""
-            temp_s = f" · {disk.temp_c}°C" if isinstance(disk.temp_c, int) else ""
+            t_lbl = format_temp(disk.temp_c, temp_unit)
+            temp_s = f" · {t_lbl}" if t_lbl != "-" else ""
             status = (
                 "OS Disk (Read-Only)"
                 if disk.is_system

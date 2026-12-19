@@ -17,6 +17,9 @@ def route_wave2_action(win: MainWindow, action_key: str) -> bool:
         DiskSpeedTestDialog(win.staging.real_disks, win).exec()
         return True
     if action_key == "wipe_disk" and disk is not None:
+        if disk.is_system:
+            win.banners.show_notice(f"Wipe Disk is locked on OS disk /dev/{disk.name}.", True)
+            return True
         from megaparted.ui.dialogs_wipe import WipeMethodDialog
 
         dlg = WipeMethodDialog(f"Disk /dev/{disk.name}", disk.name, win)
@@ -25,6 +28,9 @@ def route_wave2_action(win: MainWindow, action_key: str) -> bool:
             win.start_scan()
         return True
     if action_key == "wipe_part" and part is not None and not part.is_unallocated:
+        if disk is not None and disk.is_system:
+            win.banners.show_notice(f"Wipe Partition is locked on OS disk /dev/{disk.name}.", True)
+            return True
         from megaparted.ui.dialogs_wipe import WipeMethodDialog
 
         dlg = WipeMethodDialog(f"Partition /dev/{part.name}", part.name, win)
@@ -121,8 +127,7 @@ def route_wave2_action(win: MainWindow, action_key: str) -> bool:
             if ed and ep:
                 adj = OneClickAdjustDialog(ed, ep, win)
                 if adj.exec() == QDialog.DialogCode.Accepted:
-                    for op in adj.planned_ops():
-                        win.enqueue_op(op)
+                    win.enqueue_ops(adj.planned_ops())
         return True
     if action_key == "users_groups":
         from megaparted.ui.dialogs_tools_extra import UsersGroupsDialog

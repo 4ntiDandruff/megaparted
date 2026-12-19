@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import subprocess
 import threading
 from pathlib import Path
 
@@ -51,12 +50,19 @@ def test_wipe_methods_os_lock_pass_bounds_and_cancel(monkeypatch: pytest.MonkeyP
     assert "cancel" in msg.lower()
 
     called: list[list[str]] = []
-    monkeypatch.setattr(
-        "megaparted.core.ops_wipe.subprocess.run",
-        lambda cmd, **_kw: (
-            called.append(list(cmd)) or subprocess.CompletedProcess(cmd, 0, "", "")
-        ),
-    )
+
+    class _OkPopen:
+        def __init__(self, cmd, **_kw) -> None:
+            called.append(list(cmd))
+            self.returncode = 0
+
+        def poll(self) -> int:
+            return 0
+
+        def wait(self, _timeout=None) -> int:
+            return 0
+
+    monkeypatch.setattr("megaparted.core.ops_wipe.subprocess.Popen", _OkPopen)
     wipe_block_device("sdb", "dod", passes=5)
     assert called[-1] == ["shred", "-n", "5", "-z", "/dev/sdb"]
 

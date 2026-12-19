@@ -145,7 +145,11 @@ class SurfaceTestDialog(ThemedDialog):
         self.btn_cancel.setText("Cancel Scan")
         self.pbar.setValue(0)
         self._started_at = time.monotonic()
-        self._worker = SurfaceTestWorker(self._disk.name, parent=self)
+        max_blk = (
+            min(262144, max(4096, (self._disk.size // 4096) // 10))
+            if self.chk_quick.isChecked() else None
+        )
+        self._worker = SurfaceTestWorker(self._disk.name, max_blocks=max_blk, parent=self)
         self._worker.progressUpdated.connect(self._on_progress)
         self._worker.testFailed.connect(self._on_failed)
         self._worker.start()

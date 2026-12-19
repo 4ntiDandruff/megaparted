@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +9,7 @@ from pathlib import Path
 from megaparted.core.errors import ERR_OUT_OF_BOUNDS, ERR_TOOL_FAILED, DiskEngineError
 from megaparted.core.models import DiskInfo
 from megaparted.core.safety import priv_prefix, validate_dev_name
+from megaparted.core.tool_caps import find_tool
 
 
 @dataclass(frozen=True)
@@ -66,8 +66,9 @@ def repair_boot_entry(finding: BootEntryFinding, mode: str = "check") -> str:
     """Run read-only boot diagnosis or explicit GRUB2 EFI repair."""
     validate_dev_name(finding.disk)
     if mode == "check":
-        has_efi = bool(shutil.which("efibootmgr"))
-        has_grub = bool(shutil.which("grub-install"))
+        efi_bin = find_tool("efibootmgr")
+        grub_bin = find_tool("grub-install")
+        has_efi, has_grub = bool(efi_bin), bool(grub_bin)
         efi_ok = Path("/sys/firmware/efi").is_dir()
         lines = [
             f"Target: /dev/{finding.part} ({finding.os_type})",
@@ -75,20 +76,21 @@ def repair_boot_entry(finding: BootEntryFinding, mode: str = "check") -> str:
             f"efibootmgr: {'Installed' if has_efi else 'Missing'} | "
             f"grub-install: {'Installed' if has_grub else 'Missing'}",
         ]
-        if has_efi and efi_ok:
-            res = subprocess.run(["efibootmgr"], capture_output=True, text=True, timeout=10)
+        if efi_bin and efi_ok:
+            res = subprocess.run([efi_bin], capture_output=True, text=True, timeout=10)
             if res.returncode == 0:
                 lines.append("\nActive UEFI Boot Table:\n" + res.stdout.strip())
         return "\n".join(lines)
 
     if mode == "grub_efi":
-        if not shutil.which("grub-install"):
+        grub_bin = find_tool("grub-install")
+        if not grub_bin:
             raise DiskEngineError(ERR_TOOL_FAILED, "grub-install is not installed.")
         efi_dir = finding.mountpoint or "/boot/efi"
         if not Path(efi_dir).is_dir():
             raise DiskEngineError(ERR_OUT_OF_BOUNDS, f"EFI directory not mounted: {efi_dir}")
         res = subprocess.run(
-            [*priv_prefix(), "grub-install", "--target=x86_64-efi", f"--efi-directory={efi_dir}"],
+            [*priv_prefix(), grub_bin, "--target=x86_64-efi", f"--efi-directory={efi_dir}"],
             capture_output=True, text=True, timeout=60,
         )
         if res.returncode != 0:

@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from megaparted.core.errors import DiskEngineError
 from megaparted.core.models import format_bytes, format_dec_id, format_int_id
 from megaparted.core.ops_freeup import SpaceNode, find_large_files, scan_disk_space
 from megaparted.ui.dialogs_base import MetricCard, ThemedDialog
@@ -105,7 +106,9 @@ class DiskSpaceAnalyzerDialog(ThemedDialog):
             lhdr.resizeSection(1, 110)
         self.tabs.addTab(self.large_tree, "Large Files")
         self.body.addWidget(self.tabs)
-
+        self.lbl_status = QLabel("Ready to analyze.")
+        self.lbl_status.setObjectName("mutedLabel")
+        self.body.addWidget(self.lbl_status)
         self.add_footer("Close", "")
 
     def _browse(self) -> None:
@@ -116,8 +119,15 @@ class DiskSpaceAnalyzerDialog(ThemedDialog):
     def run_scan(self) -> None:
         target = self.edit_dir.text().strip()
         if not target or not Path(target).is_dir():
+            self.lbl_status.setText(f"Folder not found: {target or '(empty)'}")
             return
-        node = scan_disk_space(target, max_depth=3)
+        try:
+            node = scan_disk_space(target, max_depth=3)
+            large = find_large_files([target], min_bytes=1024 * 1024, limit=100)
+        except (DiskEngineError, OSError) as exc:
+            self.lbl_status.setText(str(exc))
+            return
+        self.lbl_status.setText(f"Analyzed {target} ({format_bytes(node.size_b)}).")
         self.card_total.set_value(format_bytes(node.size_b))
         self.card_folders.set_value(format_int_id(node.folders_count))
         self.card_files.set_value(format_int_id(node.files_count))
@@ -128,7 +138,7 @@ class DiskSpaceAnalyzerDialog(ThemedDialog):
         root_it.setExpanded(True)
 
         self.large_tree.clear()
-        for fp, sz in find_large_files([target], min_bytes=1024 * 1024, limit=100):
+        for fp, sz in large:
             self.large_tree.addTopLevelItem(QTreeWidgetItem([str(fp), format_bytes(sz)]))
 
     def _to_item(self, node: SpaceNode) -> QTreeWidgetItem:

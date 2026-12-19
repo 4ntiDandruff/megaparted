@@ -24,6 +24,7 @@ from megaparted.core.ops_partition import (
     wipe_and_init_table,
 )
 from megaparted.core.ops_resize import move_and_resize_partition_task, resize_partition_task
+from megaparted.core.ops_wipe import wipe_block_device
 from megaparted.core.safety import check_sudo_ready
 from megaparted.core.scanner import read_disk_temps_fast, scan_all_disks
 from megaparted.core.virtual_engine import is_virtual_part_name
@@ -50,6 +51,8 @@ def execute_staged_op(op: QueuedOp, virt_map: dict[str, str]) -> str:
     p = op.params
     if op.op_type == "format":
         part = _resolve_part(op.partition, virt_map)
+        if bool(p.get("wipe_before", False)):
+            wipe_block_device(part, "zero")
         return format_partition_task(part, str(p.get("fs_type", "")), str(p.get("label", "")))
     if op.op_type == "create":
         new_part, msg = create_partition_and_identify(

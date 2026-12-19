@@ -24,6 +24,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from megaparted.core.errors import DiskEngineError
 from megaparted.core.models import DiskInfo, format_int_id
 from megaparted.core.ops_backup import (
     backup_device_image,
@@ -31,6 +32,7 @@ from megaparted.core.ops_backup import (
     restore_device_image,
 )
 from megaparted.ui.dialogs_base import ThemedDialog
+from megaparted.ui.palette import PALETTE
 
 
 class _BackupWorker(QThread):
@@ -218,7 +220,12 @@ class CloneSettingsDialog(ThemedDialog):
             h.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.tree.setMinimumHeight(140)
         self.body.addWidget(self.tree)
-        self.add_footer("Apply Settings", "Cancel")
+        self.lbl_err = QLabel("")
+        self.lbl_err.setWordWrap(True)
+        self.lbl_err.setStyleSheet(f"color: {PALETTE['danger']}; font-weight: 600;")
+        self.lbl_err.hide()
+        self.body.addWidget(self.lbl_err)
+        self._btn_apply = self.add_footer("Apply Settings", "Cancel")
         self._refresh()
 
     def selected_mode(self) -> str:
@@ -230,10 +237,15 @@ class CloneSettingsDialog(ThemedDialog):
 
     def _refresh(self) -> None:
         self.tree.clear()
+        self.lbl_err.hide()
+        self._btn_apply.setEnabled(True)
         try:
             rows = compute_clone_layout(self._src, self._tgt.size, self.selected_mode())
-        except Exception:
-            rows = []
+        except DiskEngineError as exc:
+            self.lbl_err.setText(exc.message)
+            self.lbl_err.show()
+            self._btn_apply.setEnabled(False)
+            return
         for r in rows:
             self.tree.addTopLevelItem(
                 QTreeWidgetItem([

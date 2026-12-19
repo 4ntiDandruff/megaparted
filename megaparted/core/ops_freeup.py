@@ -229,8 +229,10 @@ def clean_pc_junk(paths: list[str | Path]) -> tuple[int, int]:
 
 def move_folder_with_symlink(src: str | Path, dst_parent: str | Path) -> Path:
     """Safely move a folder to another drive & create transparent symlink (rollback on error)."""
+    if not str(src).strip() or not str(dst_parent).strip():
+        raise DiskEngineError(ERR_OUT_OF_BOUNDS, "Source and destination paths are required.")
     src_p = assert_safe_shred_path(src)
-    dst_dir = Path(dst_parent).resolve()
+    dst_dir = Path(str(dst_parent).strip()).resolve()
     if not src_p.is_dir() or src_p.is_symlink():
         raise DiskEngineError(ERR_OUT_OF_BOUNDS, f"Source must be a real directory: {src_p}")
     if not dst_dir.is_dir():
@@ -251,9 +253,22 @@ def move_folder_with_symlink(src: str | Path, dst_parent: str | Path) -> Path:
             ERR_TOOL_FAILED, f"Folder copy failed (rolled back): {exc}"
         ) from exc
 
+    backup_tmp = src_p.with_name(f".{src_p.name}.megaparted-bak-{os.getpid()}")
+    renamed = False
     try:
-        shutil.rmtree(src_p)
+        src_p.rename(backup_tmp)
+        renamed = True
         src_p.symlink_to(target, target_is_directory=True)
     except OSError as exc:
-        raise DiskEngineError(ERR_TOOL_FAILED, f"Symlink swap failed: {exc}") from exc
+        if renamed and backup_tmp.exists() and not src_p.exists():
+            with contextlib.suppress(OSError):
+                backup_tmp.rename(src_p)
+        with contextlib.suppress(OSError):
+            if target.exists():
+                shutil.rmtree(target)
+        raise DiskEngineError(
+            ERR_TOOL_FAILED, f"Symlink swap failed (source restored): {exc}"
+        ) from exc
+    with contextlib.suppress(OSError):
+        shutil.rmtree(backup_tmp)
     return target

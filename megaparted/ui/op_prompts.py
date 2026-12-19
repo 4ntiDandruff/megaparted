@@ -109,11 +109,13 @@ def prompt_staged_action(
         if dlg.exec() != QDialog.DialogCode.Accepted:
             return None, ""
         fs, label = dlg.values()
+        _cluster, wipe_first = dlg.extra_options()
+        tag = " (Wipe First)" if wipe_first else ""
         return (
             QueuedOp(
                 _oid(), "format", disk.name, part.name,
-                f"Format {part.name} -> {fs.upper()}" + (f" [{label}]" if label else ""),
-                {"fs_type": fs, "label": label},
+                f"Format {part.name} -> {fs.upper()}" + (f" [{label}]" if label else "") + tag,
+                {"fs_type": fs, "label": label, "wipe_before": wipe_first},
             ),
             "",
         )
@@ -252,8 +254,9 @@ def run_immediate_action(
     caps: ToolCapabilities,
 ) -> tuple[bool, bool]:
     """Execute immediate dialog/wizard actions; return (handled, needs_rescan)."""
-    if action_key == "win_tools":
-        WindowsToolsDialog(all_disks, caps, parent).exec()
+    win_tabs = {"win_tools": 0, "uefi_boot": 0, "win_password": 1, "bitlocker": 2}
+    if action_key in win_tabs:
+        WindowsToolsDialog(all_disks, caps, parent, initial_tab=win_tabs[action_key]).exec()
         return True, False
     if disk is None:
         return False, False

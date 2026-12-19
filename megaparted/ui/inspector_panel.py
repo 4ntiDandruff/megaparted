@@ -21,6 +21,7 @@ from megaparted.core.models import (
     format_bytes,
     format_int_id,
     format_pttype,
+    format_temp,
 )
 from megaparted.ui.icons import icon_size, make_icon
 from megaparted.ui.palette import PALETTE
@@ -188,14 +189,16 @@ class InlineInspectorPanel(QWidget):
         ]
         self._populate(title, rows)
 
-    def show_disk(self, disk: DiskInfo, smart_summary: str | None = None) -> None:
+    def show_disk(
+        self, disk: DiskInfo, smart_summary: str | None = None, temp_unit: str = "C"
+    ) -> None:
         """Render Disk hardware specifications + S.M.A.R.T. Health summary card inline."""
         bus = getattr(disk, "bus_type", "") or (disk.tran or "Unknown").upper()
         fw = getattr(disk, "firmware", "") or "-"
         temp_c = getattr(disk, "temp_c", None)
         poh = getattr(disk, "power_on_hours", None)
         poc = getattr(disk, "power_on_count", None)
-        temp_txt = f"{temp_c} C" if isinstance(temp_c, int) else "-"
+        temp_txt = format_temp(temp_c, temp_unit)
         rows = [
             ("Device Path", disk.path),
             ("Model", disk.model or "Physical Storage Device"),

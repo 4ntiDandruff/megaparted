@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QAction
 from PyQt6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -17,7 +19,7 @@ from PyQt6.QtWidgets import (
 
 from megaparted.core.models import DiskInfo, PartitionInfo, QueuedOp
 from megaparted.core.tool_caps import ToolCapabilities
-from megaparted.ui.context_menu import compute_actions
+from megaparted.ui.context_menu import compute_actions, compute_advanced_actions
 from megaparted.ui.icons import icon_size, make_icon
 from megaparted.ui.inspector_panel import InlineInspectorPanel
 from megaparted.ui.palette import PALETTE
@@ -66,6 +68,7 @@ class ActionSidebar(QFrame):
         self.setMaximumWidth(316)
         self._cur_disk: DiskInfo | None = None
         self._cur_part: PartitionInfo | None = None
+        self._temp_unit = "C"
         self._action_buttons: dict[str, QPushButton] = {}
 
         outer = QVBoxLayout(self)
@@ -161,7 +164,7 @@ class ActionSidebar(QFrame):
         if self._cur_disk is None:
             return
         if self._cur_part is None:
-            self.inspector_page.show_disk(self._cur_disk)
+            self.inspector_page.show_disk(self._cur_disk, temp_unit=self._temp_unit)
         else:
             self.inspector_page.show_partition(self._cur_disk, self._cur_part)
         self.stack.setCurrentWidget(self.inspector_page)
@@ -173,9 +176,10 @@ class ActionSidebar(QFrame):
     def set_context(
         self, disk: DiskInfo | None, part: PartitionInfo | None,
         priv_ok: bool, busy: bool, caps: ToolCapabilities | None = None,
+        temp_unit: str = "C",
     ) -> None:
         """Rebuild target summary card, contextual action list, and sync inline inspector."""
-        self._cur_disk, self._cur_part = disk, part
+        self._cur_disk, self._cur_part, self._temp_unit = disk, part, temp_unit
         title, specs = compute_actions(disk, part, priv_ok, busy, caps)
         self.lbl_ctx_title.setText(title)
         self.summary_card.update_target(disk, part)
@@ -190,6 +194,19 @@ class ActionSidebar(QFrame):
             btn.clicked.connect(lambda _c=False, k=spec.key: self.actionTriggered.emit(k))
             self._ops_layout.insertWidget(self._ops_layout.count() - 1, btn)
             self._action_buttons[spec.key] = btn
+        if disk is not None and part is not None and not part.is_unallocated:
+            adv_btn = _row_btn("Advanced >", "settings", PALETTE["accent"])
+            adv_menu = QMenu(adv_btn)
+            for sp in compute_advanced_actions(disk, part, priv_ok, busy):
+                act = QAction(sp.label, adv_menu)
+                col_a = sp.color if sp.enabled else PALETTE["text_disabled"]
+                act.setIcon(make_icon(sp.icon, col_a, 16))
+                act.setEnabled(sp.enabled)
+                act.triggered.connect(lambda _c=False, k=sp.key: self.actionTriggered.emit(k))
+                adv_menu.addAction(act)
+            adv_btn.setMenu(adv_menu)
+            self._ops_layout.insertWidget(self._ops_layout.count() - 1, adv_btn)
+            self._action_buttons["advanced"] = adv_btn
         if self.stack.currentWidget() is self.inspector_page:
             self.hide_inspector() if disk is None else self.show_inspector()
 

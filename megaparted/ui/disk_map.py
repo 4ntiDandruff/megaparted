@@ -6,7 +6,7 @@ from PyQt6.QtCore import QPoint, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QMouseEvent
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
 
-from megaparted.core.models import DiskInfo, PartitionInfo, format_pttype
+from megaparted.core.models import DiskInfo, PartitionInfo, format_pttype, format_temp
 from megaparted.ui.icons import render_svg_pixmap
 from megaparted.ui.palette import PALETTE
 from megaparted.ui.partition_bar import AomeiPartitionBar
@@ -30,7 +30,9 @@ class DiskHeaderCard(QFrame):
     rightClicked = pyqtSignal(str, QPoint)
     activated = pyqtSignal(str)
 
-    def __init__(self, idx: int, disk: DiskInfo, parent: QWidget | None = None) -> None:
+    def __init__(
+        self, idx: int, disk: DiskInfo, parent: QWidget | None = None, temp_unit: str = "C"
+    ) -> None:
         super().__init__(parent)
         self._disk = disk
         self.setFixedWidth(188)
@@ -60,7 +62,7 @@ class DiskHeaderCard(QFrame):
         self.lbl_temp = QLabel("")
         bg_t, fg_t = temp_pill_color(disk.temp_c)
         if bg_t and disk.temp_c is not None:
-            self.lbl_temp.setText(f"{disk.temp_c}°C")
+            self.lbl_temp.setText(format_temp(disk.temp_c, temp_unit))
             self.lbl_temp.setStyleSheet(
                 f"background-color: {bg_t}; color: {fg_t}; border-radius: 4px;"
                 "padding: 1px 6px; font-size: 11px; font-weight: 700;"
@@ -166,6 +168,7 @@ class StackedDiskMapWidget(QFrame):
         disks: list[DiskInfo],
         selected_disk: str | None = None,
         selected_part: PartitionInfo | None = None,
+        temp_unit: str = "C",
     ) -> None:
         """Rebuild stacked Disk 0..N visual rows cleanly."""
         while self._vbox.count():
@@ -191,7 +194,7 @@ class StackedDiskMapWidget(QFrame):
             rl.setContentsMargins(0, 0, 0, 0)
             rl.setSpacing(8)
 
-            hdr = DiskHeaderCard(idx, disk)
+            hdr = DiskHeaderCard(idx, disk, temp_unit=temp_unit)
             hdr.clicked.connect(lambda d: self.selectionChanged.emit(d, None))
             hdr.rightClicked.connect(lambda d, pt: self.contextMenuRequested.emit(d, None, pt))
             hdr.activated.connect(lambda d: self.itemActivated.emit(d, None))

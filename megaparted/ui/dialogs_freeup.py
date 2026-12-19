@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from megaparted.core.errors import DiskEngineError
 from megaparted.core.models import format_bytes
 from megaparted.core.ops_freeup import (
     clean_pc_junk,
@@ -76,7 +77,15 @@ class DuplicateFinderDialog(ThemedDialog):
 
     def _scan(self) -> None:
         self.tree.clear()
-        groups = find_duplicate_files([self.edit_dir.text().strip()], self.spin_kb.value() * 1024)
+        target = self.edit_dir.text().strip()
+        if not target or not Path(target).is_dir():
+            self.lbl_info.setText(f"Folder not found: {target or '(empty)'}")
+            return
+        try:
+            groups = find_duplicate_files([target], self.spin_kb.value() * 1024)
+        except (DiskEngineError, OSError) as exc:
+            self.lbl_info.setText(str(exc))
+            return
         for idx, grp in enumerate(groups, 1):
             sz = grp[0].stat().st_size if grp[0].exists() else 0
             top = QTreeWidgetItem([f"Group #{idx} ({len(grp)} copies)", format_bytes(sz)])
@@ -151,12 +160,18 @@ class LargeFilesDialog(ThemedDialog):
 
     def _scan(self) -> None:
         self.tree.clear()
+        target = self.edit_dir.text().strip()
+        if not target or not Path(target).is_dir():
+            self.lbl_info.setText(f"Folder not found: {target or '(empty)'}")
+            return
         exts_raw = [x.strip() for x in self.edit_ext.text().split(",") if x.strip()]
-        rows = find_large_files(
-            [self.edit_dir.text().strip()],
-            self.spin_mb.value() * 1024 * 1024,
-            set(exts_raw) or None,
-        )
+        try:
+            rows = find_large_files(
+                [target], self.spin_mb.value() * 1024 * 1024, set(exts_raw) or None
+            )
+        except (DiskEngineError, OSError) as exc:
+            self.lbl_info.setText(str(exc))
+            return
         for fp, sz in rows:
             it = QTreeWidgetItem([str(fp), format_bytes(sz)])
             it.setFlags(it.flags() | Qt.ItemFlag.ItemIsUserCheckable)

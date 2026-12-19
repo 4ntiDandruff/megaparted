@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 from megaparted.core.models import DiskInfo
+from megaparted.core.tool_caps import find_tool
 
 SYS_BLOCK_ROOT = Path("/sys/block")
 
@@ -30,7 +30,7 @@ def _read_hwmon_temp(disk_name: str) -> int | None:
 
 def _read_smartctl_temp(disk_path: str, timeout: float) -> int | None:
     """Fallback temperature query via smartctl JSON with tight timeout (fail-soft)."""
-    if not shutil.which("smartctl"):
+    if not find_tool("smartctl"):
         return None
     prefix = [] if os.geteuid() == 0 else ["sudo", "-n"]
     cmd = [*prefix, "smartctl", "-j", "-n", "standby", "-A", disk_path]
